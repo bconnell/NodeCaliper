@@ -1,0 +1,66 @@
+// SPDX-License-Identifier: MPL-2.0
+
+mod assessment;
+mod cli;
+mod hardware;
+mod output;
+mod probe;
+
+use std::process::ExitCode;
+
+fn run() -> Result<(), &'static str> {
+    match cli::parse(std::env::args_os().skip(1))? {
+        cli::Command::Help => {
+            println!("{}", cli::HELP);
+        }
+        cli::Command::Version => {
+            println!("nodecaliper {}", env!("CARGO_PKG_VERSION"));
+        }
+        cli::Command::Inspect { json } => {
+            let snapshot = hardware::capture();
+            output::inspect(&snapshot, json);
+        }
+        cli::Command::Evaluate {
+            source,
+            overhead_mib,
+            reserve_mib,
+            json,
+        } => {
+            let bytes = match source {
+                cli::ModelSource::Bytes(bytes) => bytes,
+                cli::ModelSource::File(path) => {
+                    let metadata = std::fs::metadata(path)
+                        .map_err(|_| "cannot inspect the selected model file")?;
+                    if !metadata.is_file() || metadata.len() == 0 {
+                        return Err("model file must be a nonempty regular file");
+                    }
+                    metadata.len()
+                }
+            };
+            let snapshot = hardware::capture();
+            let result = assessment::evaluate(
+                bytes,
+                overhead_mib,
+                reserve_mib,
+                snapshot.memory.as_ref().map(|memory| memory.available_bytes),
+            )?;
+            output::evaluation(&result, json);
+        }
+        cli::Command::CpuProbe { iterations, json } => {
+            let result = probe::run(iterations);
+            output::cpu_probe(&result, json);
+        }
+    }
+    Ok(())
+}
+
+fn main() -> ExitCode {
+    match run() {
+        Ok(()) => ExitCode::SUCCESS,
+        Err(message) => {
+            eprintln!("nodecaliper: {message}");
+            eprintln!("Run 'nodecaliper help' for usage.");
+            ExitCode::from(2)
+        }
+    }
+}

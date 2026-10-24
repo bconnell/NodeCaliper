@@ -1,0 +1,16 @@
+# Validation contract
+
+The scripts/check.sh and scripts/check.ps1 files are executable local gates, not hosted CI configuration. They must fail decisively on formatting, lint, unit or integration failures, build failures, incorrect report shape, or an accepted unbounded probe request.
+
+The Rust integration tests execute the compiled application and verify normal and adversarial CLI flows. Unit tests cover numeric overflow, unavailable memory, malformed OS observations, duplicate CLI flags, resource limits, exact units and report truthfulness.
+
+To claim a verified release, test the exact resulting source revision on real supported Linux and Windows machines. Inspect resource use on modest systems, not just a fast development workstation. Check real packaged release binaries, document compiler versions, and do not infer cross-platform performance from unit tests or cross-compilation alone.
+
+Presently the tests do not prove:
+* real model compatibility or inference performance;
+* OS network isolation or behavior of third-party runtimes;
+* GPU recognition and scheduling;
+* predictor accuracy;
+* Windows or Linux runtime execution unless a native test result is recorded.
+
+Future backend integrations require permission boundaries, timeout, bounded output, process-tree ownership, cleanup after interrupted execution, and deliberate resource-pressure and malformed-input tests before any public claims.
