@@ -2,6 +2,7 @@
 
 use crate::assessment::Evaluation;
 use crate::hardware::Snapshot;
+use crate::model::ModelHeader;
 use crate::probe::Probe;
 
 fn optional_number(value: Option<u64>) -> String {
@@ -80,6 +81,31 @@ pub fn evaluation(value: &Evaluation, json: bool) {
     println!("This estimate does not verify that a model can run.");
 }
 
+pub fn model_header_json(value: &ModelHeader) -> String {
+    format!(
+        r#"{{"schema_version":1,"kind":"model_header","format":"{}","format_version":{},"tensor_count":{},"metadata_entry_count":{},"parsed_header_bytes":{},"contents_validated":false}}"#,
+        value.format,
+        value.version,
+        value.tensor_count,
+        value.metadata_entry_count,
+        value.parsed_header_bytes
+    )
+}
+
+pub fn model_header(value: &ModelHeader, json: bool) {
+    if json {
+        println!("{}", model_header_json(value));
+        return;
+    }
+    println!("NodeCaliper model header (contents not validated)");
+    println!("Format: {}", value.format);
+    println!("Format version: {}", value.version);
+    println!("Declared tensors: {}", value.tensor_count);
+    println!("Declared metadata entries: {}", value.metadata_entry_count);
+    println!("Read: {} header bytes; no weights or metadata parsed", value.parsed_header_bytes);
+    println!("This header read does not verify model integrity or compatibility.");
+}
+
 pub fn cpu_probe_json(value: &Probe) -> String {
     format!(
         r#"{{"schema_version":1,"kind":"cpu_integer_probe","iterations":{},"elapsed_nanoseconds":{},"checksum":{},"inference_benchmark":false}}"#,
@@ -130,6 +156,18 @@ mod tests {
             }),
         };
         assert!(inspect_json(&snapshot).contains(r#""memory_available_bytes":2048"#));
+    }
+
+    #[test]
+    fn model_header_json_does_not_claim_verified_content() {
+        let parsed = crate::model::parse_gguf_header(&[
+            71, 71, 85, 70, 3, 0, 0, 0, 2, 0, 0, 0,
+            0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0,
+        ]).unwrap();
+        let report = model_header_json(&parsed);
+        assert!(report.contains(r#""contents_validated":false"#));
+        assert!(report.contains(r#""tensor_count":2"#));
+        assert!(!report.contains("model_file_path"));
     }
 
     #[test]
