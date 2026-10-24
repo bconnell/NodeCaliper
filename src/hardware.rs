@@ -134,6 +134,13 @@ mod tests {
         assert_eq!(memory.available_bytes, 3_145_728);
     }
 
+    #[cfg(windows)]
+    #[test]
+    fn windows_memory_status_ffi_matches_documented_layout() {
+        assert_eq!(std::mem::size_of::<MemoryStatus>(), 64);
+        assert_eq!(std::mem::align_of::<MemoryStatus>(), 8);
+    }
+
     #[test]
     fn rejects_ambiguous_or_invalid_kernel_values() {
         for sample in [
