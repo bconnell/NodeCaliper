@@ -53,6 +53,11 @@ else
   echo "JSON parser check not run (python3 unavailable); exact schema unit tests remain mandatory."
 fi
 
+if "$bin" model-header --file Cargo.toml --json >/dev/null 2>&1; then
+  echo "Expected unsupported model header rejection." >&2
+  exit 1
+fi
+
 if "$bin" cpu-probe --iterations 5000001 >/dev/null 2>&1; then
   echo "Expected rejection of unbounded iteration count." >&2
   exit 1
