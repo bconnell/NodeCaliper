@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: MPL-2.0
 
+#![deny(unsafe_op_in_unsafe_fn)]
+
 mod assessment;
 mod cli;
 mod hardware;
