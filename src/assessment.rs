@@ -94,6 +94,17 @@ mod tests {
     }
 
     #[test]
+    fn budget_monotonicity_holds_for_explicit_assumptions() {
+        for size in [1, 1024, 1024 * 1024, 4 * 1024 * 1024] {
+            let base = evaluate(size, 0, 0, Some(10 * 1024 * 1024)).unwrap();
+            let overhead = evaluate(size, 1, 0, Some(10 * 1024 * 1024)).unwrap();
+            let reserved = evaluate(size, 1, 2, Some(10 * 1024 * 1024)).unwrap();
+            assert!(base.required_bytes < overhead.required_bytes);
+            assert!(overhead.required_bytes < reserved.required_bytes);
+        }
+    }
+
+    #[test]
     fn units_are_binary_mib() {
         let result = evaluate(1, 1, 2, Some(10_000_000)).unwrap();
         assert_eq!(result.required_bytes, 3_145_729);
