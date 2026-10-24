@@ -58,6 +58,11 @@ if "$bin" model-header --file Cargo.toml --json >/dev/null 2>&1; then
   exit 1
 fi
 
+if "$bin" model-summary --file Cargo.toml --json >/dev/null 2>&1; then
+  echo "Expected unsupported metadata source rejection." >&2
+  exit 1
+fi
+
 if "$bin" cpu-probe --iterations 5000001 >/dev/null 2>&1; then
   echo "Expected rejection of unbounded iteration count." >&2
   exit 1
