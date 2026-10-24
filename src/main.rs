@@ -5,6 +5,7 @@
 mod assessment;
 mod cli;
 mod hardware;
+mod model;
 mod output;
 mod probe;
 
@@ -51,6 +52,10 @@ fn run() -> Result<(), &'static str> {
         cli::Command::CpuProbe { iterations, json } => {
             let result = probe::run(iterations);
             output::cpu_probe(&result, json);
+        }
+        cli::Command::ModelHeader { path, json } => {
+            let parsed = model::inspect_file(&path)?;
+            output::model_header(&parsed, json);
         }
     }
     Ok(())
