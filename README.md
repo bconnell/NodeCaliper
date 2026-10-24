@@ -11,7 +11,8 @@ NodeCaliper is a native Rust command-line tool for people and organizations eval
 * Inspect OS, architecture, logical processor count and available physical memory where supported.
 * Compare a supplied model file size against a configurable physical-memory budget.
 * Run a short, intentionally bounded integer CPU diagnostic.
-* Recognize a little-endian GGUF v2/v3 file header through a bounded 24-byte read. No model metadata or tensor data is parsed or verified.
+* Recognize a little-endian GGUF v2/v3 file header through a bounded 24-byte read.
+* Discover selected GGUF metadata identifiers, including architecture and model file type, through an optional size-limited read-only scan. Large or unsupported metadata may produce a partial report; no tensor data is validated.
 * Obtain stable, versioned JSON output for scripts.
 
 The application does not bundle an inference engine, weights, web UI or telemetry client. Its current core has no third-party Rust dependencies.
@@ -25,12 +26,13 @@ Install a supported Rust toolchain (Rust 1.74 or newer, including Cargo and rust
     cargo run -- evaluate --model-bytes 4294967296 --json
     cargo run -- cpu-probe --iterations 100000
     cargo run -- model-header --file /path/to/model.gguf --json
+    cargo run -- model-summary --file /path/to/model.gguf --json
 
 To use an actual local file's size rather than supplying a byte count:
 
     cargo run -- evaluate --model-file /path/to/model.gguf --json
 
-The evaluate command reads file metadata only. The model-header command separately reads exactly 24 bytes and recognizes supported little-endian GGUF header versions. Neither command loads weights, validates the complete format, or checks that inference will work. The filename extension does not imply support for its contents. An available-memory result is only a point-in-time operating-system estimate.
+The evaluate command reads file metadata only. The model-header command separately reads exactly 24 bytes and recognizes supported little-endian GGUF header versions. The model-summary command traverses at most 1 MiB of the metadata prefix and at most 128 entries, returning an explicit incomplete status if it cannot finish. It reports only whitelisted architecture identifiers and numeric file types; arbitrary names and descriptions are never included. None of these commands load weights, validate the complete format, or check that inference will work. The filename extension does not imply support for its contents. An available-memory result is only a point-in-time operating-system estimate.
 
 The size assessment defaults to 512 MiB of estimated runtime overhead and a 1024 MiB reserve. Both are adjustable. These are provisional assumptions, not validated per-model requirements. A result of within_estimated_budget is not a promise that the model will run.
 
