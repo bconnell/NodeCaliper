@@ -1,0 +1,64 @@
+// SPDX-License-Identifier: MPL-2.0
+
+use std::path::Path;
+
+const README: &str = include_str!("../README.md");
+const SECURITY: &str = include_str!("../SECURITY.md");
+const LICENSE: &str = include_str!("../LICENSE");
+const ARCHITECTURE: &str = include_str!("../docs/ARCHITECTURE.md");
+
+#[test]
+fn public_copy_reports_real_maturity_and_limits() {
+    for required in [
+        "Current maturity: early development.",
+        "does not load models",
+        "does not verify model compatibility",
+        "not a promise that the model will run",
+    ] {
+        assert!(
+            README.contains(required),
+            "README must preserve the qualification: {required}"
+        );
+    }
+    assert!(SECURITY.contains("not implement a third-party privacy audit"));
+    assert!(ARCHITECTURE.contains("not identical to actual runtime memory use"));
+}
+
+#[test]
+fn license_and_source_headers_are_consistent() {
+    assert!(LICENSE.starts_with("Mozilla Public License Version 2.0"));
+    for (path, contents) in [
+        ("src/main.rs", include_str!("../src/main.rs")),
+        ("src/cli.rs", include_str!("../src/cli.rs")),
+        ("src/hardware.rs", include_str!("../src/hardware.rs")),
+        ("src/assessment.rs", include_str!("../src/assessment.rs")),
+        ("src/probe.rs", include_str!("../src/probe.rs")),
+        ("src/output.rs", include_str!("../src/output.rs")),
+        ("tests/cli_integration.rs", include_str!("cli_integration.rs")),
+    ] {
+        assert!(
+            contents.starts_with("// SPDX-License-Identifier: MPL-2.0"),
+            "missing source license: {path}"
+        );
+    }
+}
+
+#[test]
+fn public_document_links_have_local_targets() {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR"));
+    for relative_path in [
+        "LICENSE",
+        "SECURITY.md",
+        "CONTRIBUTING.md",
+        "docs/ARCHITECTURE.md",
+        "docs/ROADMAP.md",
+        "docs/VALIDATION.md",
+        "scripts/check.sh",
+        "scripts/check.ps1",
+    ] {
+        assert!(
+            root.join(relative_path).is_file(),
+            "missing public documentation or local gate: {relative_path}"
+        );
+    }
+}
