@@ -51,3 +51,53 @@ fn bad_flags_do_not_succeed_or_reveal_paths() {
         .status
         .success());
 }
+
+#[test]
+fn model_header_reads_only_header_and_discloses_unverified_contents() {
+    use std::fs::{self, OpenOptions};
+    use std::io::Write;
+    use std::path::PathBuf;
+    use std::time::{SystemTime, UNIX_EPOCH};
+
+    let timestamp = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .expect("system clock must be valid")
+        .as_nanos();
+    let unique = format!("model-header-{}-{timestamp}.gguf", std::process::id());
+    let path = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+        .join("target")
+        .join(unique);
+    let mut file = OpenOptions::new()
+        .create_new(true)
+        .write(true)
+        .open(&path)
+        .expect("test fixture must be created within build-owned target directory");
+    // A deliberately header-only fixture. It is not a valid complete model.
+    let bytes = [
+        71u8, 71, 85, 70, 3, 0, 0, 0, 2, 0, 0, 0,
+        0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0,
+    ];
+    file.write_all(&bytes).expect("test fixture write must succeed");
+    drop(file);
+
+    let selected = path.to_str().expect("fixture path must be Unicode");
+    let result = invoke(&["model-header", "--file", selected, "--json"]);
+    let cleanup = fs::remove_file(&path);
+    assert!(cleanup.is_ok(), "test must clean up its own fixture");
+    assert!(result.status.success(), "header inspection failed");
+    let stdout = String::from_utf8(result.stdout).unwrap();
+    assert!(stdout.contains(r#""format":"gguf""#));
+    assert!(stdout.contains(r#""format_version":3"#));
+    assert!(stdout.contains(r#""contents_validated":false"#));
+    assert!(!stdout.contains(selected), "file paths must never appear in reports");
+}
+
+#[test]
+fn model_header_rejects_an_unrecognized_regular_file() {
+    let path = concat!(env!("CARGO_MANIFEST_DIR"), "/Cargo.toml");
+    let result = invoke(&["model-header", "--file", path, "--json"]);
+    assert!(!result.status.success());
+    let stderr = String::from_utf8(result.stderr).unwrap();
+    assert!(!stderr.contains(path), "error must not reveal the selected path");
+    assert!(!stderr.contains("panic"), "invalid format should not panic");
+}
