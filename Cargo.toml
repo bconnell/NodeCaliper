@@ -1,0 +1,13 @@
+[package]
+name = "nodecaliper"
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.74"
+license = "MPL-2.0"
+description = "Native, read-only hardware inspection and local model memory-budget assessment"
+repository = "https://github.com/bconnell/NodeCaliper"
+readme = "README.md"
+keywords = ["local", "hardware", "privacy", "benchmark"]
+categories = ["command-line-utilities", "hardware-support"]
+
+[dependencies]

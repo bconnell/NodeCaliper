@@ -1,0 +1,131 @@
+# SPDX-License-Identifier: MPL-2.0
+Set-StrictMode -Version Latest
+$ErrorActionPreference = 'Stop'
+
+$repoRoot = (Resolve-Path -LiteralPath (Join-Path $PSScriptRoot '..')).Path
+$previousJobs = $env:CARGO_BUILD_JOBS
+Push-Location -LiteralPath $repoRoot
+try {
+    $driveName = (Get-Location).Drive.Name
+    $drive = Get-PSDrive -Name $driveName -ErrorAction Stop
+    if ($null -eq $drive.Free -or $drive.Free -lt 1GB) {
+        throw 'At least 1 GiB of verified free disk space is required.'
+    }
+    $memory = Get-CimInstance -ClassName Win32_OperatingSystem -ErrorAction Stop
+    if ($null -eq $memory.FreePhysicalMemory -or $memory.FreePhysicalMemory -lt 1048576) {
+        throw 'At least 1 GiB of available physical RAM is required.'
+    }
+    if ($null -eq $memory.FreeVirtualMemory -or $memory.FreeVirtualMemory -lt 1048576) {
+        throw 'At least 1 GiB of available virtual memory is required.'
+    }
+    $env:CARGO_BUILD_JOBS = '1'
+
+if (-not (Get-Command cargo -ErrorAction SilentlyContinue)) {
+    throw 'Rust and Cargo must be installed to run the local gates.'
+}
+
+& cargo fmt --all -- --check
+if ($LASTEXITCODE -ne 0) { throw 'cargo fmt failed.' }
+
+& cargo clippy --all-targets --locked -- -D warnings
+if ($LASTEXITCODE -ne 0) { throw 'cargo clippy failed.' }
+
+& cargo test --all-targets --locked -- --test-threads=1
+if ($LASTEXITCODE -ne 0) { throw 'cargo test failed.' }
+
+& cargo build --release --locked
+if ($LASTEXITCODE -ne 0) { throw 'cargo build --release failed.' }
+
+$exe = Join-Path $PSScriptRoot '..\target\release\nodecaliper.exe'
+if (-not (Test-Path -LiteralPath $exe -PathType Leaf)) {
+    throw 'Release executable does not exist.'
+}
+
+$inspectText = & $exe inspect --json
+if ($LASTEXITCODE -ne 0) { throw 'Hardware inspection failed.' }
+$inspect = $inspectText | ConvertFrom-Json
+if ($inspect.schema_version -ne 1 -or $inspect.kind -ne 'hardware_snapshot') {
+    throw 'Hardware JSON schema mismatch.'
+}
+
+$evaluationText = & $exe evaluate --model-bytes 1048576 --json
+if ($LASTEXITCODE -ne 0) { throw 'Memory evaluation failed.' }
+$evaluation = $evaluationText | ConvertFrom-Json
+if ($evaluation.kind -ne 'memory_budget_estimate' -or $evaluation.inference_verified -ne $false) {
+    throw 'Evaluation JSON schema mismatch.'
+}
+
+$probeText = & $exe cpu-probe --iterations 1000 --json
+if ($LASTEXITCODE -ne 0) { throw 'CPU probe failed.' }
+$probe = $probeText | ConvertFrom-Json
+if ($probe.kind -ne 'cpu_integer_probe' -or $probe.inference_benchmark -ne $false) {
+    throw 'CPU probe JSON schema mismatch.'
+}
+
+# PowerShell 5.1 may report expected native stderr as a terminating error.
+# Use the child's exit code and diagnostic directly for negative controls.
+function Assert-NativeRejection {
+    param(
+        [Parameter(Mandatory = $true)][string]$Arguments,
+        [Parameter(Mandatory = $true)][string]$ExpectedError,
+        [Parameter(Mandatory = $true)][string]$Case
+    )
+
+    $start = New-Object System.Diagnostics.ProcessStartInfo
+    $start.FileName = (Resolve-Path -LiteralPath $exe).Path
+    # Windows PowerShell's location can differ from the process working directory.
+    # Resolve relative test inputs against the checked-out repository explicitly.
+    $start.WorkingDirectory = $repoRoot
+    $start.Arguments = $Arguments
+    $start.UseShellExecute = $false
+    $start.CreateNoWindow = $true
+    $start.RedirectStandardError = $true
+
+    $child = New-Object System.Diagnostics.Process
+    $child.StartInfo = $start
+    $started = $false
+    try {
+        $started = $child.Start()
+        if (-not $started) {
+            throw 'Expected-rejection executable could not start.'
+        }
+
+        $errorRead = $child.StandardError.ReadToEndAsync()
+        if (-not $child.WaitForExit(10000)) {
+            throw 'Expected-rejection executable exceeded the 10-second limit.'
+        }
+
+        $errorText = $errorRead.GetAwaiter().GetResult()
+        $matched = $errorText.Contains($ExpectedError)
+        if ($child.ExitCode -ne 2 -or -not $matched) {
+            throw "Negative test [$Case] failed (exit=$($child.ExitCode), expected_exit=2, diagnostic_match=$matched)."
+        }
+        Write-Output "Negative test passed: $Case"
+    }
+    finally {
+        if ($started -and -not $child.HasExited) {
+            $child.Kill()
+            if (-not $child.WaitForExit(3000)) {
+                throw 'Owned negative-test process did not terminate after cancellation.'
+            }
+        }
+        $child.Dispose()
+    }
+}
+
+Assert-NativeRejection -Arguments 'model-header --file Cargo.toml --json' `
+    -ExpectedError 'unsupported model header' -Case 'invalid GGUF header'
+Assert-NativeRejection -Arguments 'cpu-probe --iterations 5000001' `
+    -ExpectedError 'iterations must be between 1 and 5000000' -Case 'excessive CPU iterations'
+
+Write-Output 'NodeCaliper local checks passed for this checkout.'
+
+}
+finally {
+    Pop-Location
+    if ($null -eq $previousJobs) {
+        Remove-Item Env:CARGO_BUILD_JOBS -ErrorAction SilentlyContinue
+    } else {
+        $env:CARGO_BUILD_JOBS = $previousJobs
+    }
+}
