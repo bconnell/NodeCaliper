@@ -4,13 +4,14 @@
 
 NodeCaliper is a native Rust command-line tool for people and organizations evaluating AI workloads on hardware they already own. Its focus is modest computers, observable resource budgets, and practical decision-making without requiring a cloud account.
 
-**Current maturity: early development.** The present command set provides hardware inspection, a size-based memory-budget estimate, and a bounded CPU integer microbenchmark. It does not load models, verify model compatibility, benchmark inference throughput, install runtimes, or audit external software's network activity. Those capabilities are planned and must earn their own implementation evidence.
+**Current maturity: early development.** The present command set provides hardware inspection, a size-based memory-budget estimate, and a bounded CPU integer microbenchmark. It does not load models, benchmark inference throughput, install runtimes, or audit external software's network activity. It does not verify model compatibility. Those capabilities are planned and must earn their own implementation evidence.
 
 ## What you can do
 
 * Inspect OS, architecture, logical processor count and available physical memory where supported.
 * Compare a supplied model file size against a configurable physical-memory budget.
 * Run a short, intentionally bounded integer CPU diagnostic.
+* Recognize a little-endian GGUF v2/v3 file header through a bounded 24-byte read. No model metadata or tensor data is parsed or verified.
 * Obtain stable, versioned JSON output for scripts.
 
 The application does not bundle an inference engine, weights, web UI or telemetry client. Its current core has no third-party Rust dependencies.
@@ -23,12 +24,13 @@ Install a supported Rust toolchain (Rust 1.74 or newer, including Cargo and rust
     cargo run -- inspect
     cargo run -- evaluate --model-bytes 4294967296 --json
     cargo run -- cpu-probe --iterations 100000
+    cargo run -- model-header --file /path/to/model.gguf --json
 
 To use an actual local file's size rather than supplying a byte count:
 
     cargo run -- evaluate --model-file /path/to/model.gguf --json
 
-The file is not loaded or parsed. The filename extension does not imply support for its contents. An available-memory result is only a point-in-time operating-system estimate.
+The evaluate command reads file metadata only. The model-header command separately reads exactly 24 bytes and recognizes supported little-endian GGUF header versions. Neither command loads weights, validates the complete format, or checks that inference will work. The filename extension does not imply support for its contents. An available-memory result is only a point-in-time operating-system estimate.
 
 The size assessment defaults to 512 MiB of estimated runtime overhead and a 1024 MiB reserve. Both are adjustable. These are provisional assumptions, not validated per-model requirements. A result of within_estimated_budget is not a promise that the model will run.
 
@@ -50,7 +52,7 @@ The core is written to compile on supported Rust targets, but OS-specific releas
 
 ## Project direction
 
-NodeCaliper is intended to become a practical, independently verifiable local AI capability assessment toolkit. Future work includes bounded model-header parsing, inference runtime adapters, controlled real inference benchmarks, repeatable reports, and uncertainty-aware predictions.
+NodeCaliper is intended to become a practical, independently verifiable local AI capability assessment toolkit. Future work includes validating selected model metadata formats, inference runtime adapters, controlled real inference benchmarks, repeatable reports, and uncertainty-aware predictions.
 
 See [roadmap](docs/ROADMAP.md), [architecture](docs/ARCHITECTURE.md), [security](SECURITY.md), and [contributing](CONTRIBUTING.md).
 
