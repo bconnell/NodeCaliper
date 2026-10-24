@@ -50,6 +50,9 @@ fn bad_flags_do_not_succeed_or_reveal_paths() {
     assert!(!invoke(&["cpu-probe", "--iterations", "5000001"])
         .status
         .success());
+    assert!(!invoke(&["evaluate", "--model-bytes", "18446744073709551615"])
+        .status
+        .success());
 }
 
 #[test]
