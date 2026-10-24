@@ -3,6 +3,7 @@
 use crate::assessment::Evaluation;
 use crate::hardware::Snapshot;
 use crate::model::ModelHeader;
+use crate::model_metadata::Summary;
 use crate::probe::Probe;
 
 fn optional_number(value: Option<u64>) -> String {
@@ -114,6 +115,35 @@ pub fn model_header(value: &ModelHeader, json: bool) {
         value.parsed_header_bytes
     );
     println!("This header read does not verify model integrity or compatibility.");
+}
+
+pub fn model_summary_json(value: &Summary) -> String {
+    let architecture = match &value.architecture {
+        Some(architecture) => format!(r#""{}""#, architecture),
+        None => "null".to_owned(),
+    };
+    format!(
+        r#"{{"schema_version":1,"kind":"model_metadata_summary","format":"gguf","format_version":{},"architecture":{},"file_type":{},"metadata_entries_scanned":{},"metadata_scan_complete":{},"metadata_bytes_traversed":{},"contents_validated":false}}"#,
+        value.header.version,
+        architecture,
+        optional_number(value.file_type.map(u64::from)),
+        value.metadata_entries_scanned,
+        value.metadata_scan_complete,
+        value.metadata_bytes_traversed
+    )
+}
+
+pub fn model_summary(value: &Summary, json: bool) {
+    if json {
+        println!("{}", model_summary_json(value));
+        return;
+    }
+    println!("NodeCaliper bounded GGUF metadata summary");
+    println!("Architecture: {}", value.architecture.as_deref().unwrap_or("unavailable"));
+    println!("File type: {}", optional_number(value.file_type.map(u64::from)));
+    println!("Entries scanned: {}", value.metadata_entries_scanned);
+    println!("Metadata scan complete: {}", value.metadata_scan_complete);
+    println!("Model contents and inference compatibility were NOT validated.");
 }
 
 pub fn cpu_probe_json(value: &Probe) -> String {
