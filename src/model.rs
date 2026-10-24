@@ -121,6 +121,14 @@ mod tests {
     }
 
     #[test]
+    fn arbitrary_short_and_unknown_headers_never_panic() {
+        for length in 0..=64 {
+            let data = vec![0xa5_u8; length];
+            assert!(parse_gguf_header(&data).is_err());
+        }
+    }
+
+    #[test]
     fn preserves_counts_without_claiming_validation() {
         let result = parse_gguf_header(&header(3, u64::MAX, u64::MAX)).unwrap();
         assert_eq!(result.tensor_count, u64::MAX);
