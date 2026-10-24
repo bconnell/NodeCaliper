@@ -28,7 +28,7 @@ struct BoundedReader<'a, R> {
     position: u64,
 }
 
-impl<R: Read + Seek> BoundedReader<'_, R> {
+impl<'a, R: Read + Seek> BoundedReader<'a, R> {
     fn advance(&self, bytes: u64) -> Option<u64> {
         let end = self.position.checked_add(bytes)?;
         if end > SCAN_LIMIT || end > self.length {
@@ -134,9 +134,9 @@ pub fn summarize_reader<R: Read + Seek>(
                 // Whitelist conservative public identifiers; never expose names,
                 // prompt templates, token strings, or arbitrary model metadata.
                 if !value.is_empty()
-                    && value
-                        .bytes()
-                        .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'_' || b == b'-')
+                    && value.bytes().all(|b| {
+                        b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'_' || b == b'-'
+                    })
                 {
                     architecture = Some(value);
                 }
