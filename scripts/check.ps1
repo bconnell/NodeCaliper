@@ -62,6 +62,11 @@ if ($probe.kind -ne 'cpu_integer_probe' -or $probe.inference_benchmark -ne $fals
     throw 'CPU probe JSON schema mismatch.'
 }
 
+& $exe model-header --file Cargo.toml --json *> $null
+if ($LASTEXITCODE -eq 0) {
+    throw 'Unsupported model header was accepted.'
+}
+
 & $exe cpu-probe --iterations 5000001 *> $null
 if ($LASTEXITCODE -eq 0) {
     throw 'Unbounded CPU probe was not rejected.'
