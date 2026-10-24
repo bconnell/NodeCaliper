@@ -6,6 +6,7 @@ mod assessment;
 mod cli;
 mod hardware;
 mod model;
+mod model_metadata;
 mod output;
 mod probe;
 
@@ -59,6 +60,10 @@ fn run() -> Result<(), &'static str> {
         cli::Command::ModelHeader { path, json } => {
             let parsed = model::inspect_file(&path)?;
             output::model_header(&parsed, json);
+        }
+        cli::Command::ModelSummary { path, json } => {
+            let summary = model_metadata::summarize_file(&path)?;
+            output::model_summary(&summary, json);
         }
     }
     Ok(())
