@@ -114,6 +114,7 @@ pub fn parse(args: impl Iterator<Item = OsString>) -> Result<Command, &'static s
     let mut iterations = 100_000u64;
     let mut seen_iterations = false;
     let mut model_header_path = None;
+    let accepts_file = matches!(verb.as_str(), "model-header" | "model-summary");
 
     while let Some(argument) = args.next() {
         let flag = text(argument)?;
@@ -147,10 +148,7 @@ pub fn parse(args: impl Iterator<Item = OsString>) -> Result<Command, &'static s
                     return Err("reserve exceeds the supported bound");
                 }
             }
-            "--file"
-                if (verb == "model-header" || verb == "model-summary")
-                    && model_header_path.is_none() =>
-            {
+            "--file" if accepts_file && model_header_path.is_none() => {
                 let path = value(&mut args)?;
                 if path.is_empty() {
                     return Err("model header path must not be empty");
