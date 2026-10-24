@@ -62,15 +62,50 @@ if ($probe.kind -ne 'cpu_integer_probe' -or $probe.inference_benchmark -ne $fals
     throw 'CPU probe JSON schema mismatch.'
 }
 
-& $exe model-header --file Cargo.toml --json *> $null
-if ($LASTEXITCODE -eq 0) {
-    throw 'Unsupported model header was accepted.'
+# PowerShell 5.1 may report expected native stderr as a terminating error.
+# Use the child's exit code and diagnostic directly for negative controls.
+function Assert-NativeRejection {
+    param(
+        [Parameter(Mandatory = $true)][string]$Arguments,
+        [Parameter(Mandatory = $true)][string]$ExpectedError
+    )
+
+    $start = New-Object System.Diagnostics.ProcessStartInfo
+    $start.FileName = $exe
+    $start.Arguments = $Arguments
+    $start.UseShellExecute = $false
+    $start.CreateNoWindow = $true
+    $start.RedirectStandardError = $true
+
+    $child = New-Object System.Diagnostics.Process
+    $child.StartInfo = $start
+    $started = $false
+    try {
+        $started = $child.Start()
+        if (-not $started) {
+            throw 'Expected-rejection executable could not start.'
+        }
+
+        $errorRead = $child.StandardError.ReadToEndAsync()
+        if (-not $child.WaitForExit(10000)) {
+            throw 'Expected-rejection executable exceeded the 10-second limit.'
+        }
+
+        $errorText = $errorRead.GetAwaiter().GetResult()
+        if ($child.ExitCode -ne 2 -or -not $errorText.Contains($ExpectedError)) {
+            throw 'Native rejection did not match the expected error and exit code.'
+        }
+    }
+    finally {
+        if ($started -and -not $child.HasExited) {
+            $child.Kill()
+        }
+        $child.Dispose()
+    }
 }
 
-& $exe cpu-probe --iterations 5000001 *> $null
-if ($LASTEXITCODE -eq 0) {
-    throw 'Unbounded CPU probe was not rejected.'
-}
+Assert-NativeRejection -Arguments 'model-header --file Cargo.toml --json' -ExpectedError 'unsupported model header'
+Assert-NativeRejection -Arguments 'cpu-probe --iterations 5000001' -ExpectedError 'iterations must be between 1 and 5000000'
 
 Write-Output 'NodeCaliper local checks passed for this checkout.'
 
