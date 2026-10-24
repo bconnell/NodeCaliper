@@ -25,7 +25,17 @@ pub fn capture() -> Snapshot {
 
 #[cfg(target_os = "linux")]
 fn platform_memory() -> Option<Memory> {
-    let text = std::fs::read_to_string("/proc/meminfo").ok()?;
+    use std::io::Read;
+
+    const MAX_MEMINFO_BYTES: u64 = 16 * 1024;
+    let file = std::fs::File::open("/proc/meminfo").ok()?;
+    let mut text = String::new();
+    file.take(MAX_MEMINFO_BYTES + 1)
+        .read_to_string(&mut text)
+        .ok()?;
+    if text.len() as u64 > MAX_MEMINFO_BYTES {
+        return None;
+    }
     parse_meminfo(&text)
 }
 
