@@ -67,11 +67,15 @@ if ($probe.kind -ne 'cpu_integer_probe' -or $probe.inference_benchmark -ne $fals
 function Assert-NativeRejection {
     param(
         [Parameter(Mandatory = $true)][string]$Arguments,
-        [Parameter(Mandatory = $true)][string]$ExpectedError
+        [Parameter(Mandatory = $true)][string]$ExpectedError,
+        [Parameter(Mandatory = $true)][string]$Case
     )
 
     $start = New-Object System.Diagnostics.ProcessStartInfo
-    $start.FileName = $exe
+    $start.FileName = (Resolve-Path -LiteralPath $exe).Path
+    # Windows PowerShell's location can differ from the process working directory.
+    # Resolve relative test inputs against the checked-out repository explicitly.
+    $start.WorkingDirectory = $repoRoot
     $start.Arguments = $Arguments
     $start.UseShellExecute = $false
     $start.CreateNoWindow = $true
@@ -92,20 +96,27 @@ function Assert-NativeRejection {
         }
 
         $errorText = $errorRead.GetAwaiter().GetResult()
-        if ($child.ExitCode -ne 2 -or -not $errorText.Contains($ExpectedError)) {
-            throw 'Native rejection did not match the expected error and exit code.'
+        $matched = $errorText.Contains($ExpectedError)
+        if ($child.ExitCode -ne 2 -or -not $matched) {
+            throw "Negative test [$Case] failed (exit=$($child.ExitCode), expected_exit=2, diagnostic_match=$matched)."
         }
+        Write-Output "Negative test passed: $Case"
     }
     finally {
         if ($started -and -not $child.HasExited) {
             $child.Kill()
+            if (-not $child.WaitForExit(3000)) {
+                throw 'Owned negative-test process did not terminate after cancellation.'
+            }
         }
         $child.Dispose()
     }
 }
 
-Assert-NativeRejection -Arguments 'model-header --file Cargo.toml --json' -ExpectedError 'unsupported model header'
-Assert-NativeRejection -Arguments 'cpu-probe --iterations 5000001' -ExpectedError 'iterations must be between 1 and 5000000'
+Assert-NativeRejection -Arguments 'model-header --file Cargo.toml --json' `
+    -ExpectedError 'unsupported model header' -Case 'invalid GGUF header'
+Assert-NativeRejection -Arguments 'cpu-probe --iterations 5000001' `
+    -ExpectedError 'iterations must be between 1 and 5000000' -Case 'excessive CPU iterations'
 
 Write-Output 'NodeCaliper local checks passed for this checkout.'
 
