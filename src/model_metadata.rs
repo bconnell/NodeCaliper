@@ -133,11 +133,12 @@ pub fn summarize_reader<R: Read + Seek>(
                 let value = input.short_string(ARCH_LIMIT)?;
                 // Whitelist conservative public identifiers; never expose names,
                 // prompt templates, token strings, or arbitrary model metadata.
-                if !value.is_empty()
-                    && value.bytes().all(|b| {
-                        b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'_' || b == b'-'
-                    })
-                {
+                let allowed = value.bytes().all(|byte| {
+                    byte.is_ascii_lowercase()
+                        || byte.is_ascii_digit()
+                        || matches!(byte, b'_' | b'-')
+                });
+                if !value.is_empty() && allowed {
                     architecture = Some(value);
                 }
             } else if key == "general.file_type" && kind == 4 {
