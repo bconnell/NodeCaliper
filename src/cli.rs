@@ -92,7 +92,10 @@ pub fn parse(args: impl Iterator<Item = OsString>) -> Result<Command, &'static s
             Err("--version does not accept options")
         };
     }
-    if !matches!(verb.as_str(), "inspect" | "evaluate" | "cpu-probe" | "model-header") {
+    if !matches!(
+        verb.as_str(),
+        "inspect" | "evaluate" | "cpu-probe" | "model-header"
+    ) {
         return Err("unknown command");
     }
 
@@ -199,8 +202,7 @@ mod tests {
         assert!(parse_words(&["cpu-probe", "--iterations", "0"]).is_err());
         assert!(parse_words(&["inspect", "--json", "--json"]).is_err());
         assert!(
-            parse_words(&["evaluate", "--model-bytes", "1", "--reserve-mib", "1048577"])
-                .is_err()
+            parse_words(&["evaluate", "--model-bytes", "1", "--reserve-mib", "1048577"]).is_err()
         );
         assert!(parse_words(&["inspect", "--model-bytes", "1"]).is_err());
         assert!(parse_words(&["evaluate", "--model-bytes", "-1"]).is_err());

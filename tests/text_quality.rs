@@ -37,7 +37,10 @@ fn license_and_source_headers_are_consistent() {
         ("src/probe.rs", include_str!("../src/probe.rs")),
         ("src/output.rs", include_str!("../src/output.rs")),
         ("src/model.rs", include_str!("../src/model.rs")),
-        ("tests/cli_integration.rs", include_str!("cli_integration.rs")),
+        (
+            "tests/cli_integration.rs",
+            include_str!("cli_integration.rs"),
+        ),
     ] {
         assert!(
             contents.starts_with("// SPDX-License-Identifier: MPL-2.0"),

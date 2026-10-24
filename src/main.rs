@@ -45,7 +45,10 @@ fn run() -> Result<(), &'static str> {
                 bytes,
                 overhead_mib,
                 reserve_mib,
-                snapshot.memory.as_ref().map(|memory| memory.available_bytes),
+                snapshot
+                    .memory
+                    .as_ref()
+                    .map(|memory| memory.available_bytes),
             )?;
             output::evaluation(&result, json);
         }

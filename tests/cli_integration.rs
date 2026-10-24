@@ -41,7 +41,11 @@ fn probe_is_actual_executable_work_and_not_inference() {
 
 #[test]
 fn bad_flags_do_not_succeed_or_reveal_paths() {
-    let result = invoke(&["evaluate", "--model-file", "nodecaliper-nonexistent-model-file"]);
+    let result = invoke(&[
+        "evaluate",
+        "--model-file",
+        "nodecaliper-nonexistent-model-file",
+    ]);
     assert!(!result.status.success());
     let stderr = String::from_utf8(result.stderr).unwrap();
     assert!(!stderr.contains("nodecaliper-nonexistent-model-file"));
@@ -50,9 +54,11 @@ fn bad_flags_do_not_succeed_or_reveal_paths() {
     assert!(!invoke(&["cpu-probe", "--iterations", "5000001"])
         .status
         .success());
-    assert!(!invoke(&["evaluate", "--model-bytes", "18446744073709551615"])
-        .status
-        .success());
+    assert!(
+        !invoke(&["evaluate", "--model-bytes", "18446744073709551615"])
+            .status
+            .success()
+    );
 }
 
 #[test]
@@ -86,10 +92,10 @@ fn model_header_reads_only_header_and_discloses_unverified_contents() {
         .expect("test fixture must be created within build-owned target directory");
     // A deliberately header-only fixture. It is not a valid complete model.
     let bytes = [
-        71u8, 71, 85, 70, 3, 0, 0, 0, 2, 0, 0, 0,
-        0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0,
+        71u8, 71, 85, 70, 3, 0, 0, 0, 2, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0,
     ];
-    file.write_all(&bytes).expect("test fixture write must succeed");
+    file.write_all(&bytes)
+        .expect("test fixture write must succeed");
     drop(file);
 
     let selected = path.to_str().expect("fixture path must be Unicode");
@@ -102,7 +108,10 @@ fn model_header_reads_only_header_and_discloses_unverified_contents() {
     assert!(stdout.contains(r#""format":"gguf""#));
     assert!(stdout.contains(r#""format_version":3"#));
     assert!(stdout.contains(r#""contents_validated":false"#));
-    assert!(!stdout.contains(selected), "file paths must never appear in reports");
+    assert!(
+        !stdout.contains(selected),
+        "file paths must never appear in reports"
+    );
 }
 
 #[test]
@@ -111,6 +120,9 @@ fn model_header_rejects_an_unrecognized_regular_file() {
     let result = invoke(&["model-header", "--file", path, "--json"]);
     assert!(!result.status.success());
     let stderr = String::from_utf8(result.stderr).unwrap();
-    assert!(!stderr.contains(path), "error must not reveal the selected path");
+    assert!(
+        !stderr.contains(path),
+        "error must not reveal the selected path"
+    );
     assert!(!stderr.contains("panic"), "invalid format should not panic");
 }

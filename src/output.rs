@@ -45,7 +45,10 @@ pub fn inspect(snapshot: &Snapshot, json: bool) {
     match &snapshot.memory {
         Some(memory) => {
             println!("Physical RAM: {} bytes", memory.total_bytes);
-            println!("OS available physical RAM: {} bytes", memory.available_bytes);
+            println!(
+                "OS available physical RAM: {} bytes",
+                memory.available_bytes
+            );
         }
         None => println!("Physical memory information: unavailable"),
     }
@@ -72,7 +75,10 @@ pub fn evaluation(value: &Evaluation, json: bool) {
     println!("Model size supplied: {} bytes", value.model_bytes);
     println!("Configured overhead: {} bytes", value.overhead_bytes);
     println!("Reserved headroom: {} bytes", value.reserve_bytes);
-    println!("Estimated memory requirement: {} bytes", value.required_bytes);
+    println!(
+        "Estimated memory requirement: {} bytes",
+        value.required_bytes
+    );
     println!(
         "OS available physical memory: {}",
         optional_number(value.available_bytes)
@@ -83,12 +89,13 @@ pub fn evaluation(value: &Evaluation, json: bool) {
 
 pub fn model_header_json(value: &ModelHeader) -> String {
     format!(
-        r#"{{"schema_version":1,"kind":"model_header","format":"{}","format_version":{},"tensor_count":{},"metadata_entry_count":{},"parsed_header_bytes":{},"contents_validated":false}}"#,
+        r#"{{"schema_version":1,"kind":"model_header","format":"{}","format_version":{},"tensor_count":{},"metadata_entry_count":{},"parsed_header_bytes":{},"contents_validated":{}}}"#,
         value.format,
         value.version,
         value.tensor_count,
         value.metadata_entry_count,
-        value.parsed_header_bytes
+        value.parsed_header_bytes,
+        value.contents_validated
     )
 }
 
@@ -102,7 +109,10 @@ pub fn model_header(value: &ModelHeader, json: bool) {
     println!("Format version: {}", value.version);
     println!("Declared tensors: {}", value.tensor_count);
     println!("Declared metadata entries: {}", value.metadata_entry_count);
-    println!("Read: {} header bytes; no weights or metadata parsed", value.parsed_header_bytes);
+    println!(
+        "Read: {} header bytes; no weights or metadata parsed",
+        value.parsed_header_bytes
+    );
     println!("This header read does not verify model integrity or compatibility.");
 }
 
@@ -161,9 +171,9 @@ mod tests {
     #[test]
     fn model_header_json_does_not_claim_verified_content() {
         let parsed = crate::model::parse_gguf_header(&[
-            71, 71, 85, 70, 3, 0, 0, 0, 2, 0, 0, 0,
-            0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0,
-        ]).unwrap();
+            71, 71, 85, 70, 3, 0, 0, 0, 2, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0,
+        ])
+        .unwrap();
         let report = model_header_json(&parsed);
         assert!(report.contains(r#""contents_validated":false"#));
         assert!(report.contains(r#""tensor_count":2"#));

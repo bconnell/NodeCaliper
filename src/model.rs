@@ -52,8 +52,8 @@ pub fn parse_gguf_header(input: &[u8]) -> Result<ModelHeader, &'static str> {
 pub fn inspect_file(path: &Path) -> Result<ModelHeader, &'static str> {
     // Reject links and non-files before opening so a user's explicit file selection
     // cannot accidentally refer to a device, pipe, directory or alternate path.
-    let selected = std::fs::symlink_metadata(path)
-        .map_err(|_| "selected model file cannot be inspected")?;
+    let selected =
+        std::fs::symlink_metadata(path).map_err(|_| "selected model file cannot be inspected")?;
     if !selected.file_type().is_file() {
         return Err("selected model path must be a regular file, not a link or device");
     }
@@ -61,9 +61,9 @@ pub fn inspect_file(path: &Path) -> Result<ModelHeader, &'static str> {
         return Err("model file is too short for a GGUF header");
     }
 
-    let mut file = std::fs::File::open(path)
-        .map_err(|_| "selected model file cannot be opened")?;
-    let current = file.metadata()
+    let mut file = std::fs::File::open(path).map_err(|_| "selected model file cannot be opened")?;
+    let current = file
+        .metadata()
         .map_err(|_| "selected model metadata cannot be read")?;
     if !current.is_file() || current.len() < HEADER_BYTES as u64 {
         return Err("selected model file changed or has an invalid length");
