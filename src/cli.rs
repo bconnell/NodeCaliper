@@ -12,6 +12,7 @@ Usage:
       [--overhead-mib MIB] [--reserve-mib MIB] [--json]
   nodecaliper cpu-probe [--iterations COUNT] [--json]
   nodecaliper model-header --file PATH [--json]
+  nodecaliper model-summary --file PATH [--json]
   nodecaliper help
   nodecaliper --version
 
@@ -20,6 +21,7 @@ Evaluate is a size-based estimate, NOT a verified inference compatibility test.
 Defaults: 512 MiB overhead and 1024 MiB reserved memory.
 cpu-probe is a bounded integer microbenchmark, NOT an AI inference benchmark.
 model-header reads only a fixed-size GGUF header, not model weights or metadata.
+model-summary scans a bounded GGUF metadata prefix and may return partial results.
 No network requests, inference runtimes, or telemetry are built into this version.";
 
 const DEFAULT_OVERHEAD_MIB: u64 = 512;
@@ -51,6 +53,10 @@ pub enum Command {
         json: bool,
     },
     ModelHeader {
+        path: PathBuf,
+        json: bool,
+    },
+    ModelSummary {
         path: PathBuf,
         json: bool,
     },
@@ -94,7 +100,7 @@ pub fn parse(args: impl Iterator<Item = OsString>) -> Result<Command, &'static s
     }
     if !matches!(
         verb.as_str(),
-        "inspect" | "evaluate" | "cpu-probe" | "model-header"
+        "inspect" | "evaluate" | "cpu-probe" | "model-header" | "model-summary"
     ) {
         return Err("unknown command");
     }
@@ -141,7 +147,10 @@ pub fn parse(args: impl Iterator<Item = OsString>) -> Result<Command, &'static s
                     return Err("reserve exceeds the supported bound");
                 }
             }
-            "--file" if verb == "model-header" && model_header_path.is_none() => {
+            "--file"
+                if (verb == "model-header" || verb == "model-summary")
+                    && model_header_path.is_none() =>
+            {
                 let path = value(&mut args)?;
                 if path.is_empty() {
                     return Err("model header path must not be empty");
@@ -170,6 +179,10 @@ pub fn parse(args: impl Iterator<Item = OsString>) -> Result<Command, &'static s
         "cpu-probe" => Ok(Command::CpuProbe { iterations, json }),
         "model-header" => Ok(Command::ModelHeader {
             path: model_header_path.ok_or("model-header requires --file PATH")?,
+            json,
+        }),
+        "model-summary" => Ok(Command::ModelSummary {
+            path: model_header_path.ok_or("model-summary requires --file PATH")?,
             json,
         }),
         _ => Err("unknown command"),
@@ -216,6 +229,16 @@ mod tests {
         assert!(matches!(
             parse_words(&["model-header", "--file", "sample.gguf", "--json"]),
             Ok(Command::ModelHeader { json: true, .. })
+        ));
+    }
+
+    #[test]
+    fn summary_requires_one_explicit_file() {
+        assert!(parse_words(&["model-summary"]).is_err());
+        assert!(parse_words(&["model-summary", "--file", "a", "--file", "b"]).is_err());
+        assert!(matches!(
+            parse_words(&["model-summary", "--file", "sample.gguf", "--json"]),
+            Ok(Command::ModelSummary { json: true, .. })
         ));
     }
 
