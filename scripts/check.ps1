@@ -2,6 +2,24 @@
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 
+$repoRoot = (Resolve-Path -LiteralPath (Join-Path $PSScriptRoot '..')).Path
+$previousJobs = $env:CARGO_BUILD_JOBS
+Push-Location -LiteralPath $repoRoot
+try {
+    $driveName = (Get-Location).Drive.Name
+    $drive = Get-PSDrive -Name $driveName -ErrorAction Stop
+    if ($null -eq $drive.Free -or $drive.Free -lt 1GB) {
+        throw 'At least 1 GiB of verified free disk space is required.'
+    }
+    $memory = Get-CimInstance -ClassName Win32_OperatingSystem -ErrorAction Stop
+    if ($null -eq $memory.FreePhysicalMemory -or $memory.FreePhysicalMemory -lt 1048576) {
+        throw 'At least 1 GiB of available physical RAM is required.'
+    }
+    if ($null -eq $memory.FreeVirtualMemory -or $memory.FreeVirtualMemory -lt 1048576) {
+        throw 'At least 1 GiB of available virtual memory is required.'
+    }
+    $env:CARGO_BUILD_JOBS = '1'
+
 if (-not (Get-Command cargo -ErrorAction SilentlyContinue)) {
     throw 'Rust and Cargo must be installed to run the local gates.'
 }
@@ -12,7 +30,7 @@ if ($LASTEXITCODE -ne 0) { throw 'cargo fmt failed.' }
 & cargo clippy --all-targets --locked -- -D warnings
 if ($LASTEXITCODE -ne 0) { throw 'cargo clippy failed.' }
 
-& cargo test --all-targets --locked
+& cargo test --all-targets --locked -- --test-threads=1
 if ($LASTEXITCODE -ne 0) { throw 'cargo test failed.' }
 
 & cargo build --release --locked
@@ -50,3 +68,13 @@ if ($LASTEXITCODE -eq 0) {
 }
 
 Write-Output 'NodeCaliper local checks passed for this checkout.'
+
+}
+finally {
+    Pop-Location
+    if ($null -eq $previousJobs) {
+        Remove-Item Env:CARGO_BUILD_JOBS -ErrorAction SilentlyContinue
+    } else {
+        $env:CARGO_BUILD_JOBS = $previousJobs
+    }
+}
