@@ -70,6 +70,15 @@ fn model_header_reads_only_header_and_discloses_unverified_contents() {
     let path = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
         .join("target")
         .join(unique);
+    let parent = path.parent().expect("fixture must have a target parent");
+    fs::create_dir_all(parent).expect("test-owned build directory must be available");
+    struct FixtureCleanup(PathBuf);
+    impl Drop for FixtureCleanup {
+        fn drop(&mut self) {
+            let _ = fs::remove_file(&self.0);
+        }
+    }
+    let cleanup_guard = FixtureCleanup(path.clone());
     let mut file = OpenOptions::new()
         .create_new(true)
         .write(true)
@@ -87,6 +96,7 @@ fn model_header_reads_only_header_and_discloses_unverified_contents() {
     let result = invoke(&["model-header", "--file", selected, "--json"]);
     let cleanup = fs::remove_file(&path);
     assert!(cleanup.is_ok(), "test must clean up its own fixture");
+    drop(cleanup_guard);
     assert!(result.status.success(), "header inspection failed");
     let stdout = String::from_utf8(result.stdout).unwrap();
     assert!(stdout.contains(r#""format":"gguf""#));
