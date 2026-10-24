@@ -160,7 +160,7 @@ mod tests {
     use super::*;
 
     fn parse_words(words: &[&str]) -> Result<Command, &'static str> {
-        parse(words.iter().map(OsString::from))
+        parse(words.iter().map(|word| OsString::from(*word)))
     }
 
     #[test]
