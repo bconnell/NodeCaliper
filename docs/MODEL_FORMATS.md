@@ -49,6 +49,10 @@ wrongly typed metadata, unknown identifiers, oversized strings and arrays,
 partial reads, budget ceilings, scoped fixture cleanup, and absence of
 private model strings or file paths in output.
 
+`metadata_entries_declared` is taken from the untrusted GGUF header;
+`metadata_entries_scanned` is the number of entries traversed within
+resource limits. Their difference helps explain incomplete results.
+
 `metadata_scan_complete: true` means only that the bounded traversal
 finished the declared metadata entries. It never implies
 `contents_validated: true`.
