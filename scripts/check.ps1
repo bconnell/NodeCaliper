@@ -218,15 +218,15 @@ finally {
 ) {
         throw 'Cannot verify tested Git commit.'
     }
+    if (-not (Get-Command cargo -ErrorAction SilentlyContinue) -or
+        -not (Get-Command rustc -ErrorAction SilentlyContinue)) {
+        throw 'Rust and Cargo must be installed to run the local gates.'
+    }
     Write-Output "NodeCaliper source revision: $revision"
     & rustc --version
     if ($LASTEXITCODE -ne 0) { throw 'rustc identification failed.' }
     & cargo --version
     if ($LASTEXITCODE -ne 0) { throw 'Cargo identification failed.' }
-
-if (-not (Get-Command cargo -ErrorAction SilentlyContinue)) {
-    throw 'Rust and Cargo must be installed to run the local gates.'
-}
 
 & cargo fmt --all -- --check
 if ($LASTEXITCODE -ne 0) { throw 'cargo fmt failed.' }
