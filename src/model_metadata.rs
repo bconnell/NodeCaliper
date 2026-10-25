@@ -56,7 +56,7 @@ struct BoundedReader<'a, R> {
     position: u64,
 }
 
-impl<'a, R: Read + Seek> BoundedReader<'a, R> {
+impl<R: Read + Seek> BoundedReader<'_, R> {
     fn advance(&self, bytes: u64) -> Option<u64> {
         let end = self.position.checked_add(bytes)?;
         if end > SCAN_LIMIT || end > self.length {
