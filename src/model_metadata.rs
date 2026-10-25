@@ -13,6 +13,34 @@ const KEY_LIMIT: u64 = 256;
 const ARCH_LIMIT: u64 = 64;
 const STRING_ARRAY_LIMIT: u64 = 4096;
 
+// Never reflect an arbitrary user-controlled architecture string in a
+// privacy-oriented report. Unknown architectures remain unknown.
+fn recognized_architecture(input: &str) -> Option<&'static str> {
+    match input {
+        "llama" => Some("llama"),
+        "mpt" => Some("mpt"),
+        "gptneox" => Some("gptneox"),
+        "gptj" => Some("gptj"),
+        "gpt2" => Some("gpt2"),
+        "bloom" => Some("bloom"),
+        "falcon" => Some("falcon"),
+        "mamba" => Some("mamba"),
+        "rwkv" => Some("rwkv"),
+        "qwen2" => Some("qwen2"),
+        "qwen3" => Some("qwen3"),
+        "gemma" => Some("gemma"),
+        "gemma2" => Some("gemma2"),
+        "gemma3" => Some("gemma3"),
+        "phi3" => Some("phi3"),
+        "phi4" => Some("phi4"),
+        "starcoder2" => Some("starcoder2"),
+        "bert" => Some("bert"),
+        "mistral" => Some("mistral"),
+        "commandr" => Some("commandr"),
+        _ => None,
+    }
+}
+
 pub struct Summary {
     pub header: ModelHeader,
     pub architecture: Option<String>,
@@ -124,24 +152,31 @@ pub fn summarize_reader<R: Read + Seek>(
     let mut architecture = None;
     let mut file_type = None;
     let mut scanned = 0u64;
+    let mut seen_architecture = false;
+    let mut seen_file_type = false;
 
     while scanned < entries && scanned < ENTRY_LIMIT {
         let parsed = (|| {
             let key = input.short_string(KEY_LIMIT)?;
             let kind = input.read_u32()?;
-            if key == "general.architecture" && kind == 8 {
-                let value = input.short_string(ARCH_LIMIT)?;
-                // Whitelist conservative public identifiers; never expose names,
-                // prompt templates, token strings, or arbitrary model metadata.
-                let allowed = value.bytes().all(|byte| {
-                    byte.is_ascii_lowercase()
-                        || byte.is_ascii_digit()
-                        || matches!(byte, b'_' | b'-')
-                });
-                if !value.is_empty() && allowed {
-                    architecture = Some(value);
+            if key == "general.architecture" {
+                if seen_architecture || kind != 8 {
+                    // Ambiguous or invalid security-relevant model metadata
+                    // must not be classified as a complete scan.
+                    architecture = None;
+                    file_type = None;
+                    return None;
                 }
-            } else if key == "general.file_type" && kind == 4 {
+                seen_architecture = true;
+                let value = input.short_string(ARCH_LIMIT)?;
+                architecture = recognized_architecture(&value).map(str::to_owned);
+            } else if key == "general.file_type" {
+                if seen_file_type || kind != 4 {
+                    architecture = None;
+                    file_type = None;
+                    return None;
+                }
+                seen_file_type = true;
                 file_type = Some(input.read_u32()?);
             } else {
                 input.skip_value(kind)?;
@@ -227,6 +262,63 @@ mod tests {
         let result = summarize_reader(&mut Cursor::new(&bytes), bytes.len() as u64).unwrap();
         assert!(result.architecture.is_none());
         assert!(result.metadata_scan_complete);
+    }
+
+    #[test]
+    fn unknown_lowercase_architecture_cannot_be_echoed_as_private_text() {
+        let mut bytes = header(1);
+        entry_string(&mut bytes, "general.architecture", "privatecredentialvalue");
+        let result = summarize_reader(&mut Cursor::new(&bytes), bytes.len() as u64).unwrap();
+        assert!(result.architecture.is_none());
+        assert!(result.metadata_scan_complete);
+    }
+
+    #[test]
+    fn duplicate_architectures_are_treated_as_ambiguous() {
+        let mut bytes = header(2);
+        entry_string(&mut bytes, "general.architecture", "llama");
+        entry_string(&mut bytes, "general.architecture", "qwen2");
+        let result = summarize_reader(&mut Cursor::new(&bytes), bytes.len() as u64).unwrap();
+        assert!(result.architecture.is_none());
+        assert!(!result.metadata_scan_complete);
+        assert_eq!(result.metadata_entries_scanned, 1);
+    }
+
+    #[test]
+    fn duplicate_file_types_are_treated_as_ambiguous() {
+        let mut bytes = header(2);
+        for value in [1u32, 2u32] {
+            bytes.extend_from_slice(&("general.file_type".len() as u64).to_le_bytes());
+            bytes.extend_from_slice(b"general.file_type");
+            bytes.extend_from_slice(&4u32.to_le_bytes());
+            bytes.extend_from_slice(&value.to_le_bytes());
+        }
+        let result = summarize_reader(&mut Cursor::new(&bytes), bytes.len() as u64).unwrap();
+        assert!(result.file_type.is_none());
+        assert!(!result.metadata_scan_complete);
+    }
+
+    #[test]
+    fn scan_abstains_after_entry_limit() {
+        let mut bytes = header(ENTRY_LIMIT + 1);
+        for _ in 0..=ENTRY_LIMIT {
+            entry_string(&mut bytes, "general.name", "ignored");
+        }
+        let result = summarize_reader(&mut Cursor::new(&bytes), bytes.len() as u64).unwrap();
+        assert_eq!(result.metadata_entries_scanned, ENTRY_LIMIT);
+        assert!(!result.metadata_scan_complete);
+    }
+
+    #[test]
+    fn wrong_architecture_type_is_not_accepted_as_complete() {
+        let mut bytes = header(1);
+        bytes.extend_from_slice(&("general.architecture".len() as u64).to_le_bytes());
+        bytes.extend_from_slice(b"general.architecture");
+        bytes.extend_from_slice(&4u32.to_le_bytes());
+        bytes.extend_from_slice(&5u32.to_le_bytes());
+        let result = summarize_reader(&mut Cursor::new(&bytes), bytes.len() as u64).unwrap();
+        assert!(!result.metadata_scan_complete);
+        assert!(result.architecture.is_none());
     }
 
     #[test]
