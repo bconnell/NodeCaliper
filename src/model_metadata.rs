@@ -379,6 +379,25 @@ mod tests {
     }
 
     #[test]
+    fn deterministic_malformed_metadata_cases_remain_bounded() {
+        let mut seed = 0x8f3a_2c19_b765_5dd3_u64;
+        for length in 0..256usize {
+            let mut bytes = header(2);
+            for _ in 0..length {
+                seed ^= seed << 13;
+                seed ^= seed >> 7;
+                seed ^= seed << 17;
+                bytes.push(seed as u8);
+            }
+            let summary = summarize_reader(&mut Cursor::new(&bytes), bytes.len() as u64)
+                .expect("valid GGUF header should permit a partial metadata scan");
+            assert!(summary.metadata_bytes_traversed <= SCAN_LIMIT);
+            assert!(summary.metadata_entries_scanned <= ENTRY_LIMIT);
+            assert!(!summary.header.contents_validated);
+        }
+    }
+
+    #[test]
     fn oversized_metadata_is_reported_as_partial() {
         let mut bytes = header(1);
         bytes.extend_from_slice(&u64::MAX.to_le_bytes());
