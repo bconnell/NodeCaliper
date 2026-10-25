@@ -61,6 +61,7 @@ fn public_document_links_have_local_targets() {
         "CONTRIBUTING.md",
         "docs/ARCHITECTURE.md",
         "docs/ROADMAP.md",
+        "docs/MODEL_FORMATS.md",
         "docs/VALIDATION.md",
         "docs/PRIVACY_VERIFICATION.md",
         "scripts/check.sh",
