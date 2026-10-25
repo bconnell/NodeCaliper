@@ -62,6 +62,75 @@ if ($probe.kind -ne 'cpu_integer_probe' -or $probe.inference_benchmark -ne $fals
     throw 'CPU probe JSON schema mismatch.'
 }
 
+# Validate the actual release executable using a test-owned GGUF metadata fixture.
+# Never create files outside Cargo's existing target directory.
+$targetDirectory = Join-Path $repoRoot 'target'
+$targetInfo = Get-Item -LiteralPath $targetDirectory -ErrorAction Stop
+if (-not $targetInfo.PSIsContainer -or
+    ($targetInfo.Attributes -band [IO.FileAttributes]::ReparsePoint) -ne 0) {
+    throw 'Build target must be a non-reparse directory.'
+}
+
+$fixturePath = Join-Path $targetDirectory (
+    'nodecaliper-smoke-' + [guid]::NewGuid().ToString('N') + '.gguf'
+)
+$fixtureCreated = $false
+try {
+    $stream = [System.IO.File]::Open(
+        $fixturePath,
+        [System.IO.FileMode]::CreateNew,
+        [System.IO.FileAccess]::Write,
+        [System.IO.FileShare]::None
+    )
+    $fixtureCreated = $true
+    $writer = New-Object System.IO.BinaryWriter($stream)
+    try {
+        if (-not [System.BitConverter]::IsLittleEndian) {
+            throw 'This GGUF synthetic fixture requires a little-endian host.'
+        }
+
+        $writer.Write([System.Text.Encoding]::ASCII.GetBytes('GGUF'))
+        $writer.Write([uint32]3)
+        $writer.Write([uint64]1)
+        $writer.Write([uint64]2)
+        foreach ($entry in @(
+            @('general.name', 'not-for-public-report'),
+            @('general.architecture', 'llama')
+        )) {
+            $key = [System.Text.Encoding]::ASCII.GetBytes($entry[0])
+            $val = [System.Text.Encoding]::ASCII.GetBytes($entry[1])
+            $writer.Write([uint64]$key.Length)
+            $writer.Write($key)
+            $writer.Write([uint32]8)
+            $writer.Write([uint64]$val.Length)
+            $writer.Write($val)
+        }
+    }
+    finally {
+        $writer.Dispose()
+    }
+
+    $summaryText = & $exe model-summary --file $fixturePath --json
+    if ($LASTEXITCODE -ne 0) { throw 'Model summary smoke execution failed.' }
+    $summary = $summaryText | ConvertFrom-Json
+    if ($summary.schema_version -ne 1 -or
+        $summary.kind -ne 'model_metadata_summary' -or
+        $summary.architecture -ne 'llama' -or
+        $summary.metadata_entries_declared -ne 2 -or
+        $summary.metadata_entries_scanned -ne 2 -or
+        $summary.metadata_scan_complete -ne $true -or
+        $summary.contents_validated -ne $false -or
+        $summaryText -match 'not-for-public-report') {
+        throw 'Model summary JSON schema, scope or redaction mismatch.'
+    }
+    Write-Output 'Positive test passed: GGUF metadata summary and private-text redaction'
+}
+finally {
+    if ($fixtureCreated) {
+        Remove-Item -LiteralPath $fixturePath -Force -ErrorAction Stop
+    }
+}
+
 # PowerShell 5.1 may report expected native stderr as a terminating error.
 # Use the child's exit code and diagnostic directly for negative controls.
 function Assert-NativeRejection {
