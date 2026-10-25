@@ -56,7 +56,7 @@ The core is written to compile on supported Rust targets, but OS-specific releas
 
 NodeCaliper is intended to become a practical, independently verifiable local AI capability assessment toolkit. Future work includes validating selected model metadata formats, inference runtime adapters, controlled real inference benchmarks, repeatable reports, and uncertainty-aware predictions.
 
-See [model format support](docs/MODEL_FORMATS.md), [roadmap](docs/ROADMAP.md), [architecture](docs/ARCHITECTURE.md), [privacy verification design](docs/PRIVACY_VERIFICATION.md), [security](SECURITY.md), and [contributing](CONTRIBUTING.md).
+See [model format support](docs/MODEL_FORMATS.md), [release acceptance](docs/RELEASE_ACCEPTANCE.md), [roadmap](docs/ROADMAP.md), [architecture](docs/ARCHITECTURE.md), [privacy verification design](docs/PRIVACY_VERIFICATION.md), [security](SECURITY.md), and [contributing](CONTRIBUTING.md).
 
 ## License
 
