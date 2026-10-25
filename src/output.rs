@@ -123,10 +123,11 @@ pub fn model_summary_json(value: &Summary) -> String {
         None => "null".to_owned(),
     };
     format!(
-        r#"{{"schema_version":1,"kind":"model_metadata_summary","format":"gguf","format_version":{},"architecture":{},"file_type":{},"metadata_entries_scanned":{},"metadata_scan_complete":{},"metadata_bytes_traversed":{},"contents_validated":false}}"#,
+        r#"{{"schema_version":1,"kind":"model_metadata_summary","format":"gguf","format_version":{},"architecture":{},"file_type":{},"metadata_entries_declared":{},"metadata_entries_scanned":{},"metadata_scan_complete":{},"metadata_bytes_traversed":{},"contents_validated":false}}"#,
         value.header.version,
         architecture,
         optional_number(value.file_type.map(u64::from)),
+        value.header.metadata_entry_count,
         value.metadata_entries_scanned,
         value.metadata_scan_complete,
         value.metadata_bytes_traversed
@@ -211,6 +212,30 @@ mod tests {
         assert!(report.contains(r#""contents_validated":false"#));
         assert!(report.contains(r#""tensor_count":2"#));
         assert!(!report.contains("model_file_path"));
+    }
+
+    #[test]
+    fn bounded_model_summary_discloses_declared_count_and_missing_architecture() {
+        use std::io::Cursor;
+
+        let mut bytes = b"GGUF".to_vec();
+        bytes.extend_from_slice(&3u32.to_le_bytes());
+        bytes.extend_from_slice(&2u64.to_le_bytes());
+        bytes.extend_from_slice(&1u64.to_le_bytes());
+
+        let summary =
+            crate::model_metadata::summarize_reader(&mut Cursor::new(&bytes), bytes.len() as u64)
+                .unwrap();
+        let report = model_summary_json(&summary);
+
+        assert!(report.contains(r#""schema_version":1"#));
+        assert!(report.contains(r#""metadata_entries_declared":1"#));
+        assert!(report.contains(r#""metadata_entries_scanned":0"#));
+        assert!(report.contains(r#""metadata_scan_complete":false"#));
+        assert!(report.contains(r#""architecture":null"#));
+        assert!(report.contains(r#""file_type":null"#));
+        assert!(report.contains(r#""contents_validated":false"#));
+        assert!(!report.contains("model_path"));
     }
 
     #[test]
