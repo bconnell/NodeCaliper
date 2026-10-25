@@ -83,31 +83,38 @@ try {
         [System.IO.FileShare]::None
     )
     $fixtureCreated = $true
-    $writer = New-Object System.IO.BinaryWriter($stream)
     try {
-        if (-not [System.BitConverter]::IsLittleEndian) {
-            throw 'This GGUF synthetic fixture requires a little-endian host.'
-        }
+        $writer = New-Object System.IO.BinaryWriter($stream)
+        try {
+            if (-not [System.BitConverter]::IsLittleEndian) {
+                throw 'This GGUF synthetic fixture requires a little-endian host.'
+            }
 
-        $writer.Write([System.Text.Encoding]::ASCII.GetBytes('GGUF'))
-        $writer.Write([uint32]3)
-        $writer.Write([uint64]1)
-        $writer.Write([uint64]2)
-        foreach ($entry in @(
-            @('general.name', 'not-for-public-report'),
-            @('general.architecture', 'llama')
-        )) {
-            $key = [System.Text.Encoding]::ASCII.GetBytes($entry[0])
-            $val = [System.Text.Encoding]::ASCII.GetBytes($entry[1])
-            $writer.Write([uint64]$key.Length)
-            $writer.Write($key)
-            $writer.Write([uint32]8)
-            $writer.Write([uint64]$val.Length)
-            $writer.Write($val)
+            $writer.Write([System.Text.Encoding]::ASCII.GetBytes('GGUF'))
+            $writer.Write([uint32]3)
+            $writer.Write([uint64]1)
+            $writer.Write([uint64]2)
+
+            $entries = @(
+                [pscustomobject]@{ Key = 'general.name'; Value = 'not-for-public-report' }
+                [pscustomobject]@{ Key = 'general.architecture'; Value = 'llama' }
+            )
+            foreach ($entry in $entries) {
+                $key = [System.Text.Encoding]::ASCII.GetBytes($entry.Key)
+                $val = [System.Text.Encoding]::ASCII.GetBytes($entry.Value)
+                $writer.Write([uint64]$key.Length)
+                $writer.Write($key)
+                $writer.Write([uint32]8)
+                $writer.Write([uint64]$val.Length)
+                $writer.Write($val)
+            }
+        }
+        finally {
+            $writer.Dispose()
         }
     }
     finally {
-        $writer.Dispose()
+        $stream.Dispose()
     }
 
     $summaryText = & $exe model-summary --file $fixturePath --json
