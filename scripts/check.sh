@@ -34,14 +34,13 @@ if [ -n "$(git status --porcelain=v1 --untracked-files=all)" ]; then
   exit 1
 fi
 revision=$(git rev-parse --verify HEAD)
-printf 'NodeCaliper source revision: %s\n' "$revision"
-rustc --version
-cargo --version
-
-if ! command -v cargo >/dev/null 2>&1; then
+if ! command -v cargo >/dev/null 2>&1 || ! command -v rustc >/dev/null 2>&1; then
   echo "Rust/Cargo is required for local validation." >&2
   exit 1
 fi
+printf 'NodeCaliper source revision: %s\n' "$revision"
+rustc --version
+cargo --version
 
 cargo fmt --all -- --check
 cargo clippy --all-targets --locked -- -D warnings
