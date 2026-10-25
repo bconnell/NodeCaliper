@@ -117,7 +117,7 @@ Assert-NativeRejection -Arguments 'model-header --file Cargo.toml --json' `
     -ExpectedError 'unsupported model header' -Case 'invalid GGUF header'
 Assert-NativeRejection -Arguments 'model-summary --file Cargo.toml --json' `
     -ExpectedError 'unsupported model header' -Case 'invalid model metadata source'
-Assert-NativeRejection -Arguments 'cpu-probe --iterations 5000001' ``
+Assert-NativeRejection -Arguments 'cpu-probe --iterations 5000001' `
     -ExpectedError 'iterations must be between 1 and 5000000' -Case 'excessive CPU iterations'
 
 Write-Output 'NodeCaliper local checks passed for this checkout.'
