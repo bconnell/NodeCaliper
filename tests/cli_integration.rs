@@ -166,6 +166,8 @@ fn model_summary_reports_only_approved_fields_with_incomplete_content_claim() {
     assert!(result.status.success());
     let text = String::from_utf8(result.stdout).unwrap();
     assert!(text.contains(r#""architecture":"llama""#));
+    assert!(text.contains(r#""metadata_entries_declared":2"#));
+    assert!(text.contains(r#""metadata_entries_scanned":2"#));
     assert!(text.contains(r#""metadata_scan_complete":true"#));
     assert!(text.contains(r#""contents_validated":false"#));
     assert!(!text.contains("private model title"));
