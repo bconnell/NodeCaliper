@@ -2,6 +2,8 @@
 
 The scripts/check.sh and scripts/check.ps1 files are executable local gates, not hosted CI configuration. They must fail decisively on formatting, lint, unit or integration failures, build failures, incorrect report shape, or an accepted unbounded probe request. The integration suite must also exercise bounded model-header recognition, privacy-limited metadata summary, truncated or oversized input and rejection of unsupported input.
 
+A model-summary report exposes both untrusted declared metadata count and actual scanned count, and never treats a completed prefix scan as full-model validation.
+
 The Rust integration tests execute the compiled application and verify normal and adversarial CLI flows. Unit tests cover numeric overflow, unavailable memory, malformed OS observations, duplicate CLI flags, resource limits, exact units and report truthfulness.
 
 To claim a verified release, test the exact resulting source revision on real supported Linux and Windows machines. Inspect resource use on modest systems, not just a fast development workstation. Check real packaged release binaries, document compiler versions, and do not infer cross-platform performance from unit tests or cross-compilation alone.
