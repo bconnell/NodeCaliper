@@ -322,6 +322,63 @@ mod tests {
     }
 
     #[test]
+    fn string_array_can_be_skipped_without_retaining_private_values() {
+        let mut bytes = header(2);
+        let key = "tokenizer.ggml.tokens";
+        bytes.extend_from_slice(&(key.len() as u64).to_le_bytes());
+        bytes.extend_from_slice(key.as_bytes());
+        bytes.extend_from_slice(&9u32.to_le_bytes()); // array
+        bytes.extend_from_slice(&8u32.to_le_bytes()); // string items
+        bytes.extend_from_slice(&2u64.to_le_bytes());
+        for token in ["secret-first-token", "secret-second-token"] {
+            bytes.extend_from_slice(&(token.len() as u64).to_le_bytes());
+            bytes.extend_from_slice(token.as_bytes());
+        }
+        entry_string(&mut bytes, "general.architecture", "llama");
+        let result = summarize_reader(&mut Cursor::new(&bytes), bytes.len() as u64).unwrap();
+        assert!(result.metadata_scan_complete);
+        assert_eq!(result.architecture.as_deref(), Some("llama"));
+        assert!(result.metadata_bytes_traversed > 0);
+    }
+
+    #[test]
+    fn nested_arrays_cannot_be_mistaken_for_a_completed_scan() {
+        let mut bytes = header(1);
+        let key = "x.items";
+        bytes.extend_from_slice(&(key.len() as u64).to_le_bytes());
+        bytes.extend_from_slice(key.as_bytes());
+        bytes.extend_from_slice(&9u32.to_le_bytes());
+        bytes.extend_from_slice(&9u32.to_le_bytes()); // nested array
+        bytes.extend_from_slice(&1u64.to_le_bytes());
+        let result = summarize_reader(&mut Cursor::new(&bytes), bytes.len() as u64).unwrap();
+        assert!(!result.metadata_scan_complete);
+        assert_eq!(result.metadata_entries_scanned, 0);
+    }
+
+    #[test]
+    fn declared_file_length_limits_reads_and_skips() {
+        let mut bytes = header(1);
+        entry_string(&mut bytes, "general.architecture", "llama");
+        let shortened_length = (bytes.len() - 2) as u64;
+        let result = summarize_reader(&mut Cursor::new(&bytes), shortened_length).unwrap();
+        assert!(!result.metadata_scan_complete);
+        assert!(result.architecture.is_none());
+    }
+
+    #[test]
+    fn scanner_has_a_hard_one_mebibyte_boundary() {
+        let mut bytes = header(1);
+        let key = "general.name";
+        bytes.extend_from_slice(&(key.len() as u64).to_le_bytes());
+        bytes.extend_from_slice(key.as_bytes());
+        bytes.extend_from_slice(&8u32.to_le_bytes());
+        bytes.extend_from_slice(&(SCAN_LIMIT + 1).to_le_bytes());
+        let result = summarize_reader(&mut Cursor::new(&bytes), u64::MAX).unwrap();
+        assert!(!result.metadata_scan_complete);
+        assert!(result.metadata_bytes_traversed <= SCAN_LIMIT);
+    }
+
+    #[test]
     fn oversized_metadata_is_reported_as_partial() {
         let mut bytes = header(1);
         bytes.extend_from_slice(&u64::MAX.to_le_bytes());
