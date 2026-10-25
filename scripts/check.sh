@@ -25,6 +25,19 @@ if [ -r /proc/meminfo ]; then
 fi
 export CARGO_BUILD_JOBS=1
 
+if ! command -v git >/dev/null 2>&1; then
+  echo "Git is required to identify the exact tested revision." >&2
+  exit 1
+fi
+if [ -n "$(git status --porcelain=v1 --untracked-files=all)" ]; then
+  echo "Validation requires a clean Git checkout for reproducible proof." >&2
+  exit 1
+fi
+revision=$(git rev-parse --verify HEAD)
+printf 'NodeCaliper source revision: %s\n' "$revision"
+rustc --version
+cargo --version
+
 if ! command -v cargo >/dev/null 2>&1; then
   echo "Rust/Cargo is required for local validation." >&2
   exit 1
