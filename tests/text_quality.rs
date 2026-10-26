@@ -17,7 +17,9 @@ fn public_copy_reports_real_maturity_and_limits() {
         "do not classify an adapter as integrated or discrete",
         "native Linux validation",
         "not a promise that the model will run",
-        "file capabilities can grant the selected runtime extra privileges",
+        "PR_SET_NO_NEW_PRIVS",
+        "the runtime does not start if the kernel cannot set this flag",
+        "This prevents set-user-ID/set-group-ID bits and file capabilities from granting additional privileges through exec.",
     ] {
         assert!(
             README.contains(required),
@@ -27,8 +29,12 @@ fn public_copy_reports_real_maturity_and_limits() {
     assert!(SECURITY.contains("not implement a third-party privacy audit"));
     assert!(SECURITY.contains("256-byte cap"));
     assert!(SECURITY.contains("PnP instance paths and serial numbers are not reported"));
-    assert!(SECURITY.contains("file capabilities can grant additional privileges"));
+    assert!(SECURITY.contains("PR_SET_NO_NEW_PRIVS"));
+    assert!(SECURITY.contains("the runtime does not start if the kernel cannot set this flag"));
+    assert!(SECURITY.contains("This prevents set-user-ID/set-group-ID bits and file capabilities from granting additional privileges through exec."));
     assert!(ARCHITECTURE.contains("not identical to actual runtime memory use"));
+    assert!(ARCHITECTURE.contains("PR_SET_NO_NEW_PRIVS"));
+    assert!(ARCHITECTURE.contains("failure to set the flag prevents launch"));
     assert!(README.contains("privacy verification design"));
     assert!(README.contains("model-summary"));
     assert!(README.contains("incomplete status"));

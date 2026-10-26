@@ -385,6 +385,7 @@ mod linux {
         }
     }
 
+    #[cfg(test)]
     fn is_within_root(path: &Path, root: &Path) -> bool {
         path.starts_with(root)
     }

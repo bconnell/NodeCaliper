@@ -421,6 +421,18 @@ fn spawn_owned(command: &mut Command) -> Result<(Child, OwnedProcessGroup), &'st
     {
         use std::os::unix::process::CommandExt;
         command.process_group(0);
+        #[cfg(target_os = "linux")]
+        // SAFETY: the pre-exec callback only calls prctl and reads errno on failure.
+        unsafe {
+            command.pre_exec(|| {
+                // SAFETY: PR_SET_NO_NEW_PRIVS accepts these scalar arguments.
+                if libc::prctl(libc::PR_SET_NO_NEW_PRIVS, 1, 0, 0, 0) == -1 {
+                    Err(std::io::Error::last_os_error())
+                } else {
+                    Ok(())
+                }
+            });
+        }
         let child = command
             .spawn()
             .map_err(|_| "selected benchmark runtime could not be started")?;
@@ -702,6 +714,27 @@ mod tests {
             command.args(["-c", script]);
             command
         }
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn linux_spawned_child_has_no_new_privs() {
+        let parent_status = std::fs::read_to_string("/proc/self/status")
+            .expect("Linux process status should be readable");
+        let parent_flag = parent_status
+            .lines()
+            .find_map(|line| line.strip_prefix("NoNewPrivs:"))
+            .map(str::trim);
+        assert_eq!(
+            parent_flag,
+            Some("0"),
+            "test runner must start without no_new_privs so this proves the launcher sets it"
+        );
+
+        let mut command = test_command("grep -q '^NoNewPrivs:[[:space:]]*1$' /proc/self/status");
+        let (mut child, _group) = spawn_owned(&mut command).expect("synthetic child should start");
+        let status = child.wait().expect("synthetic child should exit");
+        assert!(status.success(), "child did not inherit no_new_privs");
     }
 
     #[test]
