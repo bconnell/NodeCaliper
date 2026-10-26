@@ -11,7 +11,7 @@ const SCAN_LIMIT: u64 = 1024 * 1024;
 const ENTRY_LIMIT: u64 = 128;
 const KEY_LIMIT: u64 = 256;
 const ARCH_LIMIT: u64 = 64;
-const STRING_ARRAY_LIMIT: u64 = 4096;
+const STRING_ARRAY_LIMIT: u64 = 65_536;
 const SKIP_BUFFER_SIZE: usize = 8 * 1024;
 
 // Never reflect an arbitrary user-controlled architecture string in a
@@ -246,6 +246,17 @@ mod tests {
         data.extend_from_slice(value.as_bytes());
     }
 
+    fn entry_empty_string_array(data: &mut Vec<u8>, key: &str, count: u64) {
+        data.extend_from_slice(&(key.len() as u64).to_le_bytes());
+        data.extend_from_slice(key.as_bytes());
+        data.extend_from_slice(&9u32.to_le_bytes());
+        data.extend_from_slice(&8u32.to_le_bytes());
+        data.extend_from_slice(&count.to_le_bytes());
+        for _ in 0..count {
+            data.extend_from_slice(&0u64.to_le_bytes());
+        }
+    }
+
     #[test]
     fn identifies_an_architecture_without_leaking_other_metadata() {
         let mut bytes = header(3);
@@ -348,6 +359,32 @@ mod tests {
         assert!(result.metadata_scan_complete);
         assert_eq!(result.architecture.as_deref(), Some("llama"));
         assert!(result.metadata_bytes_traversed > 0);
+    }
+
+    #[test]
+    fn summary_completes_for_32000_token_string_array() {
+        let mut bytes = header(2);
+        entry_empty_string_array(&mut bytes, "tokenizer.ggml.tokens", 32_000);
+        entry_string(&mut bytes, "general.architecture", "llama");
+
+        let result = summarize_reader(&mut Cursor::new(&bytes), bytes.len() as u64).unwrap();
+
+        assert!(result.metadata_scan_complete);
+        assert_eq!(result.metadata_entries_scanned, 2);
+        assert_eq!(result.architecture.as_deref(), Some("llama"));
+        assert!(result.metadata_bytes_traversed < SCAN_LIMIT);
+    }
+
+    #[test]
+    fn summary_remains_partial_above_string_array_item_bound() {
+        let mut bytes = header(1);
+        entry_empty_string_array(&mut bytes, "tokenizer.ggml.tokens", 65_537);
+
+        let result = summarize_reader(&mut Cursor::new(&bytes), bytes.len() as u64).unwrap();
+
+        assert!(!result.metadata_scan_complete);
+        assert_eq!(result.metadata_entries_scanned, 0);
+        assert!(result.metadata_bytes_traversed <= SCAN_LIMIT);
     }
 
     #[test]
