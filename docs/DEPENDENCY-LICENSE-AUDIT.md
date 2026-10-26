@@ -46,3 +46,9 @@ Those upstream files have the same Git blob (`540ae4c81adb5f64a9f61e222b688880da
 ## Release status
 
 A repository notice bundle is now indexed in [THIRD-PARTY-NOTICES.md](../THIRD-PARTY-NOTICES.md), with source files under [third-party-licenses](../third-party-licenses/). It covers the 23 registry packages in Cargo.lock, including target-specific and development dependencies, and copies source-archive license and notice files verbatim. For the four archives without license files, the bundle contains LICENSE.md from the exact upstream revisions listed above; all four files have Git blob 540ae4c81adb5f64a9f61e222b688880da24300e. This source-level bundle does not determine license compatibility or provide legal clearance. The upstream Apple SDK distribution uncertainty remains unresolved and must be resolved for shipped targets before binary distribution; the bundle scope must also be checked against each target-specific distribution.
+
+## Advisory snapshot - 2026-10-26
+
+On exact local candidate `bc7fb14fc49dafca4ea69029e924e1632a8274eb`, GitHub's public global security-advisory API was queried with `ecosystem=rust` and an `affects` filter containing each exact `package@version` in the table above. Separate requests selected `reviewed`, `unreviewed` and `malware`; each returned zero matching advisories. GitHub documents that `affects` accepts package names with optional versions and that the type filter selects these advisory classes ([API reference](https://docs.github.com/en/enterprise-cloud@latest/rest/security-advisories/global-advisories)).
+
+This is a dated query of the locked versions, not continuous monitoring or a `cargo-audit`/`cargo-deny` execution. The declared license fields and bundled files do not establish compatibility or legal clearance; the Apple SDK/Xcode distribution question above remains open.
