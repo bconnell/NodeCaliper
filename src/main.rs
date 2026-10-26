@@ -4,6 +4,7 @@
 
 mod assessment;
 mod benchmark;
+mod benchmark_process;
 mod cli;
 mod hardware;
 mod model;
@@ -66,7 +67,35 @@ fn run() -> Result<(), &'static str> {
             let summary = model_metadata::summarize_file(&path)?;
             output::model_summary(&summary, json);
         }
-        cli::Command::Benchmark { .. } => return Err("benchmark runner is not available yet"),
+        cli::Command::Benchmark {
+            runtime,
+            model,
+            prompt_tokens,
+            generation_tokens,
+            repetitions,
+            threads,
+            gpu_layers,
+            timeout_seconds,
+            json,
+        } => {
+            let request = benchmark::Request {
+                runtime,
+                model,
+                prompt_tokens,
+                generation_tokens,
+                repetitions,
+                threads,
+                gpu_layers,
+                timeout_seconds,
+            };
+            let snapshot = hardware::capture();
+            let available_memory = snapshot
+                .memory
+                .as_ref()
+                .map(|memory| memory.available_bytes);
+            let report = benchmark_process::run(&request, available_memory)?;
+            output::benchmark(&report, json);
+        }
     }
     Ok(())
 }

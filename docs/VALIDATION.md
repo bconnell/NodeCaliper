@@ -6,12 +6,12 @@ Before invoking Cargo, both scripts require at least 1 GiB of free disk space, a
 
 A model-summary report exposes both untrusted declared metadata count and actual scanned count, and never treats a completed prefix scan as full-model validation.
 
-The Rust integration tests execute the compiled application and verify normal and adversarial CLI flows. Unit tests cover numeric overflow, unavailable memory, malformed OS observations, duplicate CLI flags, resource limits, exact units and report truthfulness.
+The Rust integration tests execute the compiled application and verify normal and adversarial CLI flows, including benchmark path redaction with a deliberately non-executable local file. Benchmark unit tests use synthetic local child processes to exercise the fixed argument vector, strict result parsing, memory preflight, output caps, nonzero exit, timeout, cancellation, environment-token removal and report redaction. They do not launch an inference runtime or model. The gates run Cargo tests with one test thread and one build job.
 
 To claim a verified release, test the exact resulting source revision on real supported Linux and Windows machines. Inspect resource use on modest systems, not just a fast development workstation. Check real packaged release binaries, document compiler versions, and do not infer cross-platform performance from unit tests or cross-compilation alone.
 
 Presently the tests do not prove:
-* real model compatibility or inference performance;
+* real runtime/model compatibility or inference performance; no real pair is executed by the current gate;
 * complete GGUF model validation, tensor integrity, or metadata safety; a bounded metadata prefix scan is not full validation;
 * OS network isolation or behavior of third-party runtimes;
 * GPU recognition and scheduling;

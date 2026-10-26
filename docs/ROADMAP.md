@@ -1,6 +1,6 @@
 # Roadmap
 
-These items describe planned development, not completed features.
+These items describe current and planned development; inline status notes identify implemented work and its remaining acceptance gaps.
 
 ## Foundation
 * Native, dependency-light Rust CLI
@@ -16,12 +16,13 @@ These items describe planned development, not completed features.
 * Dedicated OS adapters with real Windows/Linux test evidence
 * Repeatable reports with precise units, explicit uncertainty and provenance
 * Model/runtime-specific memory estimates calibrated against real workloads
+* GPU device and shared-memory assessment for integrated and low-end systems (not implemented)
 
 ## Controlled inference measurements
-* One carefully selected local inference runtime, audited for licensing and security
-* Explicit user opt-in, process ownership, timeout and cancellation
-* Peak memory, latency and throughput measured in a real inference process
-* End-to-end failure injection and tested cleanup
+* Implemented candidate: opt-in local `llama-bench` process with bounded arguments/output/time, cancellation, process cleanup, strict JSON parsing and redacted reports.
+* Native Windows gates and real-runtime/model acceptance are still required before describing the adapter as release-validated; current tests use synthetic local child processes.
+* Runtime-specific startup latency, application compatibility and predictor calibration remain unverified.
+* No GPU memory measurement is available, including for integrated/shared-memory graphics.
 
 ## Privacy verification (not yet implemented)
 * Clearly defined adversary and at-risk user requirements before claiming protection

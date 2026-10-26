@@ -5,6 +5,12 @@ audit other applications, detect surveillance, or provide censorship resistance.
 This document specifies the verification contract required before any such
 capability can be advertised.
 
+The benchmark command does not implement this proposed monitoring. It runs an
+explicitly selected third-party runtime with the user's normal file and network
+permissions. Removing three known Hugging Face token environment variables is a
+limited credential precaution, not a sandbox or an offline/privacy guarantee.
+No network observations are collected or reported.
+
 ## Who a future feature must serve
 
 Local AI deployments may be useful to journalists, human rights defenders,

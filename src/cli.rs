@@ -4,7 +4,7 @@ use std::ffi::OsString;
 use std::path::PathBuf;
 
 pub const HELP: &str = "\
-NodeCaliper: measure local hardware and estimate a model's memory budget
+NodeCaliper: inspect local hardware, estimate memory and measure a selected benchmark
 
 Usage:
   nodecaliper inspect [--json]
@@ -26,6 +26,11 @@ cpu-probe is a bounded integer microbenchmark, NOT an AI inference benchmark.
 model-header reads only a fixed-size GGUF header, not model weights or metadata.
 model-summary scans a bounded GGUF metadata prefix and may return partial results.
 benchmark explicitly runs one user-selected local llama-bench process and model.
+Benchmark defaults are CPU-only, one thread, and 64 prompt / 32 generated tokens.
+Limits: 1024 prompt, 256 generated, 5 repetitions, 64 threads, 256 GPU layers, 300 seconds.
+GPU offload is opt-in; requested layers do not confirm GPU use or available GPU memory.
+Its memory preflight is model size + 512 MiB overhead + 1024 MiB reserve, not a guarantee.
+The selected runtime runs with your account permissions; no network audit is performed.
 No runtime is installed, and no model is downloaded automatically.";
 
 const DEFAULT_OVERHEAD_MIB: u64 = 512;
@@ -362,8 +367,8 @@ mod tests {
                 gpu_layers: 0,
                 timeout_seconds: 120,
                 json: true,
-            }) if runtime == PathBuf::from("llama-bench.exe")
-                && model == PathBuf::from("model.gguf") => {}
+            }) if runtime.as_path() == std::path::Path::new("llama-bench.exe")
+                && model.as_path() == std::path::Path::new("model.gguf") => {}
             _ => panic!("unexpected benchmark defaults"),
         }
     }

@@ -1,10 +1,16 @@
 # Security and privacy
 
-NodeCaliper's current executable is a local, read-only assessment tool. It must not collect telemetry or contact a remote service, spawn inference software, or require elevated privileges. Hardware inspection reads platform-owned operating-system interfaces. The optional model-file mode reads file metadata, not file contents.
+NodeCaliper's hardware and model-inspection commands are local and read-only. They do not collect telemetry or contact a remote service. The opt-in benchmark command is different: after the user names a local runtime and GGUF model, it launches that executable with fixed arguments. It does not require elevated privileges.
 
 With explicit user selection, model-header can read the first 24 bytes of a regular file for header identification. The separate model-summary command traverses up to 1 MiB of the GGUF metadata prefix, scanning up to 128 entries, with checked offsets and bounded string allocation. It reports only selected whitelisted identifiers and numeric fields. Neither command validates full model contents, model weights, or inference safety. Links, devices and special files are rejected before normal file opening.
 
 This is not a blanket guarantee about the host OS, dependencies, files on remote mounts, or inference tools a user may operate separately. The current executable does not implement a third-party privacy audit.
+
+## Benchmark runtime boundary
+
+The selected runtime is third-party code. It executes with the user's account permissions, inherited environment apart from `HF_TOKEN`, `HF_HUB_TOKEN` and `HUGGING_FACE_HUB_TOKEN`, and ordinary access to local files and network resources. NodeCaliper does not sandbox it, audit its license or dependencies, restrict its network access, or prove it operates offline. Use only an executable you trust. The process Job Object/process group is for bounded cancellation and cleanup, not a security sandbox.
+
+The benchmark uses fixed arguments, closes stdin, bounds stdout and stderr to 1 MiB each, rejects oversized output, and terminates the owned process group on timeout, cancellation or capture failure. The report omits selected paths and arbitrary runtime strings. A successful report records the runtime build identifiers and requested controls, but does not certify general model compatibility, GPU use, privacy, or calibration accuracy. The memory estimate is model file size + 512 MiB overhead + 1024 MiB reserve; runtime allocations, other processes, and GPU allocations may exceed it. Reported working set is a process memory observation and may omit device memory.
 
 ## Trust boundaries
 

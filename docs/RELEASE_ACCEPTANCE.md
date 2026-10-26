@@ -11,10 +11,10 @@ Passing a build or source-level test alone is not sufficient.
 | Host hardware | Native Windows/Linux CPU, memory and device inspection compared with an independent OS view; missing values reported as unknown |
 | Model inspection | Corrupt, truncated, oversized and adversarial GGUF inputs are bounded; unsupported formats receive a truthful result |
 | Resource estimate | Checked arithmetic, declared assumptions, unit precision, pressure tests, abstention from unverifiable compatibility |
-| Inference benchmark | A real supported runtime and model, measured startup, tokens per second, peak memory and latency; never synthesized performance |
+| Inference benchmark | A real supported runtime and model, measured throughput and process memory, plus clearly scoped timing; synthetic process tests do not satisfy runtime acceptance |
 | Permissions | Opt-in owned-process launch, no unexpected downloads, child cleanup on timeout, no unrelated system or file changes |
 | Output | Versioned parseable JSON, private-path redaction, precise provenance and explicit observation/estimate distinction |
-| Minimum hardware | Evidence from systems with constrained RAM, shared graphics memory and limited storage; one heavyweight worker maximum |
+| Minimum hardware | Evidence from systems with constrained RAM, integrated/shared graphics memory and limited storage; one heavyweight worker maximum; requested GPU layers alone are not device or memory evidence |
 | Security | Tested input and resource bounds, dependency and licensing review, negative controls, failure recovery and honest limits |
 | User experience | Help and error messages correspond to real behavior; commands usable without privileged configuration |
 | Distribution | Native release binaries, launch smoke tests, license notices, reproducible build instructions and verified documentation |

@@ -252,3 +252,62 @@ fn model_header_rejects_an_unrecognized_regular_file() {
     );
     assert!(!stderr.contains("panic"), "invalid format should not panic");
 }
+
+#[test]
+fn benchmark_failure_redacts_selected_paths_without_launching_a_model_runtime() {
+    use std::fs::{self, OpenOptions};
+    use std::io::Write;
+    use std::path::PathBuf;
+    use std::time::{SystemTime, UNIX_EPOCH};
+
+    let timestamp = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .expect("system clock must be valid")
+        .as_nanos();
+    let model = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+        .join("target")
+        .join(format!("benchmark-redaction-{timestamp}.gguf"));
+    fs::create_dir_all(model.parent().expect("fixture directory"))
+        .expect("test-owned target directory must be available");
+    struct FixtureCleanup(PathBuf);
+    impl Drop for FixtureCleanup {
+        fn drop(&mut self) {
+            let _ = fs::remove_file(&self.0);
+        }
+    }
+    let cleanup = FixtureCleanup(model.clone());
+    let mut file = OpenOptions::new()
+        .create_new(true)
+        .write(true)
+        .open(&model)
+        .expect("synthetic model fixture must be unique");
+    let mut header = b"GGUF".to_vec();
+    header.extend_from_slice(&3u32.to_le_bytes());
+    header.extend_from_slice(&0u64.to_le_bytes());
+    header.extend_from_slice(&0u64.to_le_bytes());
+    file.write_all(&header)
+        .expect("synthetic model header must be written");
+    drop(file);
+
+    let runtime = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("Cargo.toml");
+    let runtime_text = runtime.to_str().expect("test runtime path must be Unicode");
+    let model_text = model.to_str().expect("test model path must be Unicode");
+    let result = Command::new(env!("CARGO_BIN_EXE_nodecaliper"))
+        .args([
+            "benchmark",
+            "--runtime",
+            runtime_text,
+            "--model-file",
+            model_text,
+            "--json",
+        ])
+        .output()
+        .expect("NodeCaliper executable must launch");
+
+    assert!(!result.status.success());
+    let stderr = String::from_utf8(result.stderr).expect("diagnostic is UTF-8");
+    assert!(!stderr.contains(runtime_text));
+    assert!(!stderr.contains(model_text));
+    assert!(!stderr.contains("panic"));
+    drop(cleanup);
+}

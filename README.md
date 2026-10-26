@@ -4,7 +4,7 @@
 
 NodeCaliper is a native Rust command-line tool for people and organizations evaluating AI workloads on hardware they already own. Its focus is modest computers, observable resource budgets, and practical decision-making without requiring a cloud account.
 
-**Current maturity: early development.** The present command set provides hardware inspection, a size-based memory-budget estimate, and a bounded CPU integer microbenchmark. It does not load models, benchmark inference throughput, install runtimes, or audit external software's network activity. It does not verify model compatibility. Those capabilities are planned and must earn their own implementation evidence.
+**Current maturity: early development.** The command set provides hardware inspection, a size-based memory-budget estimate, a bounded CPU integer microbenchmark, read-only GGUF metadata discovery, and an opt-in local `llama-bench` adapter. The adapter collects prompt-processing and token-generation measurements from one explicitly selected runtime, but this repository's validation has used synthetic child processes; it has not run a real runtime/model pair. Model compatibility, GPU memory, calibration accuracy, and external software's network activity are not verified.
 
 ## What you can do
 
@@ -15,7 +15,7 @@ NodeCaliper is a native Rust command-line tool for people and organizations eval
 * Discover selected GGUF metadata identifiers, including architecture and model file type, through an optional size-limited read-only scan. Large or unsupported metadata may produce a partial report; no tensor data is validated.
 * Obtain stable, versioned JSON output for scripts.
 
-The application does not bundle an inference engine, weights, web UI or telemetry client. Its current core has no third-party Rust dependencies.
+The application does not bundle an inference engine, weights, web UI or telemetry client. It uses Rust dependencies for JSON parsing, cancellation and platform process management.
 
 ## Build and run
 
@@ -27,12 +27,19 @@ Install a supported Rust toolchain (Rust 1.74 or newer, including Cargo and rust
     cargo run -- cpu-probe --iterations 100000
     cargo run -- model-header --file /path/to/model.gguf --json
     cargo run -- model-summary --file /path/to/model.gguf --json
+    cargo run --release -- benchmark --runtime /path/to/llama-bench --model-file /path/to/model.gguf --json
 
 To use an actual local file's size rather than supplying a byte count:
 
     cargo run -- evaluate --model-file /path/to/model.gguf --json
 
-The evaluate command reads file metadata only. The model-header command separately reads exactly 24 bytes and recognizes supported little-endian GGUF header versions. The model-summary command traverses at most 1 MiB of the metadata prefix and at most 128 entries, returning an explicit incomplete status if it cannot finish. It reports only whitelisted architecture identifiers, numeric file types, and declared versus scanned metadata counts; arbitrary names and descriptions are never included. None of these commands load weights, validate the complete format, or check that inference will work. The filename extension does not imply support for its contents. An available-memory result is only a point-in-time operating-system estimate.
+The evaluate command reads file metadata only. The model-header command separately reads exactly 24 bytes and recognizes supported little-endian GGUF header versions. The model-summary command traverses at most 1 MiB of the metadata prefix and at most 128 entries, returning an explicit incomplete status if it cannot finish. It reports only whitelisted architecture identifiers, numeric file types, and declared versus scanned metadata counts; arbitrary names and descriptions are never included. These inspection commands do not load weights or validate the complete format. The filename extension does not imply support for its contents. An available-memory result is only a point-in-time operating-system estimate.
+
+The benchmark command runs only after you explicitly select a local `llama-bench` executable and GGUF file. It uses fixed arguments, defaults to one CPU thread and zero GPU offload layers, accepts at most 1024 prompt tokens, 256 generated tokens, 5 repetitions, 64 threads, 256 requested GPU layers and 300 seconds, and captures at most 1 MiB from each output stream. It never installs a runtime or downloads a model. The preflight compares current available physical memory with model file size + 512 MiB overhead + 1024 MiB reserve; this estimate does not prove the runtime will fit. See the upstream [`llama-bench` output and timing documentation](https://github.com/ggml-org/llama.cpp/blob/master/tools/llama-bench/README.md).
+
+`llama-bench` prompt-processing and token-generation rates exclude tokenization and sampling; reported process wall time includes runtime startup and benchmark execution. Process working-set measurements may omit GPU allocations. GPU offload is opt-in, and requested layer count does not establish that a GPU was used or that an integrated/shared-memory GPU has enough capacity. No model compatibility check, calibration, or network monitoring is performed.
+
+The selected executable is third-party code running with your account permissions. NodeCaliper removes three known Hugging Face token environment variables from that child, but does not sandbox it or remove other credentials. A selected runtime can access files and network resources available to your account. Use only a runtime you trust; this command does not establish offline or privacy safety.
 
 The size assessment defaults to 512 MiB of estimated runtime overhead and a 1024 MiB reserve. Both are adjustable. These are provisional assumptions, not validated per-model requirements. A result of within_estimated_budget is not a promise that the model will run.
 
@@ -54,7 +61,7 @@ The core is written to compile on supported Rust targets, but OS-specific releas
 
 ## Project direction
 
-NodeCaliper is intended to become a practical, independently verifiable local AI capability assessment toolkit. Future work includes validating selected model metadata formats, inference runtime adapters, controlled real inference benchmarks, repeatable reports, and uncertainty-aware predictions.
+NodeCaliper is intended to become a practical, independently verifiable local AI capability assessment toolkit. Remaining work includes real runtime/model acceptance, low-end and integrated-GPU assessment, repeatable measurements on representative systems, and uncertainty-aware predictions calibrated against held-out hardware.
 
 See [model format support](docs/MODEL_FORMATS.md), [release acceptance](docs/RELEASE_ACCEPTANCE.md), [roadmap](docs/ROADMAP.md), [architecture](docs/ARCHITECTURE.md), [privacy verification design](docs/PRIVACY_VERIFICATION.md), [security](SECURITY.md), and [contributing](CONTRIBUTING.md).
 

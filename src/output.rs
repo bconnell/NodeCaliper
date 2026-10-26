@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MPL-2.0
 
 use crate::assessment::Evaluation;
+use crate::benchmark::{CaseMetrics, ResultReport};
 use crate::hardware::Snapshot;
 use crate::model::ModelHeader;
 use crate::model_metadata::Summary;
@@ -171,11 +172,146 @@ pub fn cpu_probe(value: &Probe, json: bool) {
     println!("Checksum: {}", value.checksum);
 }
 
+fn benchmark_case_json(value: &CaseMetrics) -> serde_json::Value {
+    serde_json::json!({
+        "average_nanoseconds": value.avg_ns,
+        "standard_deviation_nanoseconds": value.stddev_ns,
+        "average_tokens_per_second": value.avg_tokens_per_second,
+        "standard_deviation_tokens_per_second": value.stddev_tokens_per_second,
+        "sample_nanoseconds": value.samples_ns,
+        "sample_tokens_per_second": value.samples_tokens_per_second,
+    })
+}
+
+pub fn benchmark_json(value: &ResultReport) -> String {
+    serde_json::json!({
+        "schema_version": 1,
+        "kind": "controlled_local_inference_benchmark",
+        "model_bytes": value.model_bytes,
+        "request": {
+            "prompt_tokens": value.prompt_tokens,
+            "generation_tokens": value.generation_tokens,
+            "repetitions": value.repetitions,
+            "threads": value.threads,
+            "requested_gpu_layers": value.requested_gpu_layers,
+            "timeout_seconds": value.timeout_seconds,
+        },
+        "memory_preflight": {
+            "status": "within_estimated_budget",
+            "required_bytes": value.preflight_required_bytes,
+            "available_physical_bytes": value.preflight_available_bytes,
+            "estimate_only": true,
+        },
+        "runtime_build": {
+            "commit": value.runtime_build_commit,
+            "number": value.runtime_build_number,
+        },
+        "measurements": {
+            "prompt_processing": benchmark_case_json(&value.prompt),
+            "token_generation": benchmark_case_json(&value.generation),
+            "process_wall_milliseconds": value.process_elapsed_millis,
+            "timing_scope": "process wall time includes runtime startup and benchmark execution; llama-bench prompt processing and token generation exclude tokenization and sampling",
+        },
+        "process_memory": {
+            "peak_working_set_bytes": value.process_peak_working_set_bytes,
+            "source": value.working_set_source,
+            "gpu_allocations_included": false,
+        },
+        "claims": {
+            "model_compatibility_verified": false,
+            "calibration_performed": false,
+            "privacy_monitoring_performed": false,
+            "user_prompt_text_supplied": false,
+        },
+    })
+    .to_string()
+}
+
+pub fn benchmark(value: &ResultReport, json: bool) {
+    if json {
+        println!("{}", benchmark_json(value));
+        return;
+    }
+    println!("NodeCaliper controlled local inference benchmark");
+    println!("Model size: {} bytes", value.model_bytes);
+    println!(
+        "Prompt: {} tokens; generation: {} tokens; repetitions: {}",
+        value.prompt_tokens, value.generation_tokens, value.repetitions
+    );
+    println!(
+        "Threads: {}; requested GPU layers: {}",
+        value.threads, value.requested_gpu_layers
+    );
+    println!(
+        "Runtime build: {} ({})",
+        value.runtime_build_commit, value.runtime_build_number
+    );
+    println!(
+        "Prompt processing: {:.3} tokens/s (mean, {:.3} stddev)",
+        value.prompt.avg_tokens_per_second, value.prompt.stddev_tokens_per_second
+    );
+    println!(
+        "Token generation: {:.3} tokens/s (mean, {:.3} stddev)",
+        value.generation.avg_tokens_per_second, value.generation.stddev_tokens_per_second
+    );
+    println!(
+        "Benchmark process wall time: {} ms",
+        value.process_elapsed_millis
+    );
+    println!(
+        "Process peak working set: {} bytes ({})",
+        optional_number(value.process_peak_working_set_bytes),
+        value.working_set_source
+    );
+    println!(
+        "Memory preflight estimate: {} required / {} available bytes",
+        value.preflight_required_bytes, value.preflight_available_bytes
+    );
+    println!("The runtime benchmark excludes tokenization and sampling.");
+    println!("Working set may omit GPU allocations; requested layers do not verify GPU use.");
+    println!("Calibration, privacy monitoring, and model compatibility are not verified.");
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::assessment::evaluate;
     use crate::hardware::Memory;
+
+    fn benchmark_report() -> ResultReport {
+        ResultReport {
+            model_bytes: 1234,
+            prompt_tokens: 64,
+            generation_tokens: 32,
+            repetitions: 1,
+            threads: 1,
+            requested_gpu_layers: 0,
+            timeout_seconds: 120,
+            preflight_required_bytes: 1_613_731_650,
+            preflight_available_bytes: 2_000_000_000,
+            runtime_build_commit: "deadbeef".to_owned(),
+            runtime_build_number: 123,
+            prompt: CaseMetrics {
+                avg_ns: 1_000_000,
+                stddev_ns: 0,
+                avg_tokens_per_second: 64.0,
+                stddev_tokens_per_second: 0.0,
+                samples_ns: vec![1_000_000],
+                samples_tokens_per_second: vec![64.0],
+            },
+            generation: CaseMetrics {
+                avg_ns: 2_000_000,
+                stddev_ns: 0,
+                avg_tokens_per_second: 32.0,
+                stddev_tokens_per_second: 0.0,
+                samples_ns: vec![2_000_000],
+                samples_tokens_per_second: vec![32.0],
+            },
+            process_elapsed_millis: 250,
+            process_peak_working_set_bytes: None,
+            working_set_source: "unavailable",
+        }
+    }
 
     #[test]
     fn fixed_schema_preserves_null_for_missing_data() {
@@ -245,5 +381,19 @@ mod tests {
     fn budget_output_does_not_claim_verified_inference() {
         let estimate = evaluate(100, 0, 0, Some(100)).unwrap();
         assert!(evaluation_json(&estimate).contains(r#""inference_verified":false"#));
+    }
+
+    #[test]
+    fn benchmark_json_is_versioned_and_excludes_paths_and_runtime_strings() {
+        let report = benchmark_json(&benchmark_report());
+        assert!(report.contains(r#""kind":"controlled_local_inference_benchmark""#));
+        assert!(report.contains(r#""model_compatibility_verified":false"#));
+        assert!(report.contains(r#""calibration_performed":false"#));
+        assert!(report.contains("excludes tokenization and sampling"));
+        assert!(report.contains(r#""peak_working_set_bytes":null"#));
+        assert!(!report.contains("model_path"));
+        assert!(!report.contains("runtime_path"));
+        assert!(!report.contains("PRIVATE_RUNTIME_PATH"));
+        assert!(!report.contains("PRIVATE_MODEL_PATH"));
     }
 }

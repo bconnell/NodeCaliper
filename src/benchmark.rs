@@ -2,7 +2,7 @@
 
 use serde_json::{Map, Value};
 
-const MAX_RUNTIME_OUTPUT_BYTES: usize = 1_048_576;
+pub const MAX_RUNTIME_OUTPUT_BYTES: usize = 1_048_576;
 
 #[derive(Debug)]
 pub struct Request {
@@ -32,6 +32,26 @@ pub struct Metrics {
     pub build_number: u64,
     pub prompt: CaseMetrics,
     pub generation: CaseMetrics,
+}
+
+#[derive(Debug)]
+pub struct ResultReport {
+    pub model_bytes: u64,
+    pub prompt_tokens: u64,
+    pub generation_tokens: u64,
+    pub repetitions: u64,
+    pub threads: u64,
+    pub requested_gpu_layers: u64,
+    pub timeout_seconds: u64,
+    pub preflight_required_bytes: u64,
+    pub preflight_available_bytes: u64,
+    pub runtime_build_commit: String,
+    pub runtime_build_number: u64,
+    pub prompt: CaseMetrics,
+    pub generation: CaseMetrics,
+    pub process_elapsed_millis: u64,
+    pub process_peak_working_set_bytes: Option<u64>,
+    pub working_set_source: &'static str,
 }
 
 fn required_u64(object: &Map<String, Value>, key: &'static str) -> Result<u64, &'static str> {
