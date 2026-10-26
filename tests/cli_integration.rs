@@ -288,6 +288,86 @@ fn model_header_rejects_an_unrecognized_regular_file() {
 }
 
 #[test]
+fn model_validate_checks_tensor_structure_without_reading_payload_or_leaking_names() {
+    use std::fs::{self, OpenOptions};
+    use std::io::Write;
+    use std::path::PathBuf;
+    use std::time::{SystemTime, UNIX_EPOCH};
+
+    let timestamp = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .expect("system clock must be valid")
+        .as_nanos();
+    let path = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+        .join("target")
+        .join(format!("validate-{}-{timestamp}.gguf", std::process::id()));
+    fs::create_dir_all(path.parent().expect("fixture directory"))
+        .expect("test-owned target directory is writable");
+
+    struct OwnedFixture(PathBuf);
+    impl Drop for OwnedFixture {
+        fn drop(&mut self) {
+            let _ = fs::remove_file(&self.0);
+        }
+    }
+    let cleanup = OwnedFixture(path.clone());
+
+    fn append_string(data: &mut Vec<u8>, value: &str) {
+        data.extend_from_slice(&(value.len() as u64).to_le_bytes());
+        data.extend_from_slice(value.as_bytes());
+    }
+
+    let mut fixture = b"GGUF".to_vec();
+    fixture.extend_from_slice(&3u32.to_le_bytes());
+    fixture.extend_from_slice(&1u64.to_le_bytes()); // one tensor
+    fixture.extend_from_slice(&2u64.to_le_bytes()); // two metadata entries
+    for (key, value) in [
+        ("general.architecture", "llama"),
+        ("general.name", "private-model-title"),
+    ] {
+        append_string(&mut fixture, key);
+        fixture.extend_from_slice(&8u32.to_le_bytes()); // string
+        append_string(&mut fixture, value);
+    }
+    append_string(&mut fixture, "private.tensor.name");
+    fixture.extend_from_slice(&1u32.to_le_bytes()); // one dimension
+    fixture.extend_from_slice(&32u64.to_le_bytes()); // Q4_0 row size
+    fixture.extend_from_slice(&2u32.to_le_bytes()); // GGML_TYPE_Q4_0
+    fixture.extend_from_slice(&0u64.to_le_bytes()); // aligned data offset
+    let tensor_data_start = fixture.len().div_ceil(32) * 32;
+    fixture.resize(tensor_data_start, 0);
+    fixture.extend_from_slice(&[0x5a; 18]); // Q4_0 block payload
+
+    let mut file = OpenOptions::new()
+        .create_new(true)
+        .write(true)
+        .open(&path)
+        .expect("fixture must be unique");
+    file.write_all(&fixture).expect("fixture write");
+    drop(file);
+
+    let path_string = path.to_str().expect("fixture path is Unicode");
+    let result = invoke(&["model-validate", "--file", path_string, "--json"]);
+    assert!(result.status.success(), "valid GGUF structure should pass");
+    let report: serde_json::Value = serde_json::from_slice(&result.stdout).unwrap();
+    assert_eq!(report["schema_version"], 1);
+    assert_eq!(report["kind"], "gguf_structure_validation");
+    assert_eq!(report["metadata_entries_declared"], 2);
+    assert_eq!(report["metadata_entries_scanned"], 2);
+    assert_eq!(report["tensor_count_declared"], 1);
+    assert_eq!(report["tensor_entries_scanned"], 1);
+    assert_eq!(report["tensor_data_offset_bytes"], tensor_data_start);
+    assert_eq!(report["structure_validated"], true);
+    assert_eq!(report["tensor_payloads_read"], false);
+    assert_eq!(report["contents_validated"], false);
+    let text = String::from_utf8(result.stdout).unwrap();
+    assert!(!text.contains("private-model-title"));
+    assert!(!text.contains("private.tensor.name"));
+    assert!(!text.contains(path_string));
+    drop(cleanup);
+}
+
+#[test]
 fn benchmark_failure_redacts_selected_paths_without_launching_a_model_runtime() {
     use std::fs::{self, OpenOptions};
     use std::io::Write;

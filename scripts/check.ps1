@@ -109,7 +109,7 @@ if ($probe.kind -ne 'cpu_integer_probe' -or $probe.inference_benchmark -ne $fals
     throw 'CPU probe JSON schema mismatch.'
 }
 
-# Validate the actual release executable using a test-owned GGUF metadata fixture.
+# Validate the actual release executable using a test-owned GGUF structure fixture.
 # Never create files outside Cargo's existing target directory.
 $targetDirectory = Join-Path $repoRoot 'target'
 $targetInfo = Get-Item -LiteralPath $targetDirectory -ErrorAction Stop
@@ -155,6 +155,18 @@ try {
                 $writer.Write([uint64]$val.Length)
                 $writer.Write($val)
             }
+
+            $tensorName = [System.Text.Encoding]::ASCII.GetBytes('private.tensor.name')
+            $writer.Write([uint64]$tensorName.Length)
+            $writer.Write($tensorName)
+            $writer.Write([uint32]1) # one dimension
+            $writer.Write([uint64]32) # Q4_0 block row
+            $writer.Write([uint32]2) # GGML_TYPE_Q4_0
+            $writer.Write([uint64]0) # tensor data offset
+            while (($stream.Position % 32) -ne 0) {
+                $writer.Write([byte]0)
+            }
+            $writer.Write([byte[]](1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18))
         }
         finally {
             $writer.Dispose()
@@ -178,6 +190,24 @@ try {
         throw 'Model summary JSON schema, scope or redaction mismatch.'
     }
     Write-Output 'Positive test passed: GGUF metadata summary and private-text redaction'
+
+    $validationText = & $exe model-validate --file $fixturePath --json
+    if ($LASTEXITCODE -ne 0) { throw 'Model structure validation smoke execution failed.' }
+    $validation = $validationText | ConvertFrom-Json
+    if ($validation.schema_version -ne 1 -or
+        $validation.kind -ne 'gguf_structure_validation' -or
+        $validation.metadata_entries_scanned -ne 2 -or
+        $validation.tensor_count_declared -ne 1 -or
+        $validation.tensor_entries_scanned -ne 1 -or
+        $validation.structure_validated -ne $true -or
+        $validation.tensor_payloads_read -ne $false -or
+        $validation.contents_validated -ne $false -or
+        $validation.runtime_compatibility_verified -ne $false -or
+        $validationText -match 'not-for-public-report|private\.tensor\.name' -or
+        $validationText -match [regex]::Escape($fixturePath)) {
+        throw 'Model structure validation JSON schema, scope or redaction mismatch.'
+    }
+    Write-Output 'Positive test passed: GGUF tensor structure and payload-read boundary'
 }
 finally {
     if ($fixtureCreated) {
@@ -240,6 +270,8 @@ Assert-NativeRejection -Arguments 'model-header --file Cargo.toml --json' `
     -ExpectedError 'unsupported model header' -Case 'invalid GGUF header'
 Assert-NativeRejection -Arguments 'model-summary --file Cargo.toml --json' `
     -ExpectedError 'unsupported model header' -Case 'invalid model metadata source'
+Assert-NativeRejection -Arguments 'model-validate --file Cargo.toml --json' `
+    -ExpectedError 'unsupported model header' -Case 'invalid model structure source'
 Assert-NativeRejection -Arguments 'cpu-probe --iterations 5000001' `
     -ExpectedError 'iterations must be between 1 and 5000000' -Case 'excessive CPU iterations'
 

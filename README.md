@@ -4,7 +4,7 @@
 
 NodeCaliper is a native Rust command-line tool for people and organizations evaluating AI workloads on hardware they already own. Its focus is modest computers, observable resource budgets, and practical decision-making without requiring a cloud account.
 
-**Current maturity: early development.** The command set provides hardware inspection, a size-based memory-budget estimate, a bounded CPU integer microbenchmark, read-only GGUF metadata discovery, and an opt-in local `llama-bench` adapter. NodeCaliper does not load models itself; the opt-in adapter passes the selected GGUF file to the explicitly selected runtime, which handles model loading. The benchmark validation uses synthetic child processes; a real runtime/model pair has not been run as release evidence. NodeCaliper does not verify model compatibility or model fit, measure the benchmark runtime's GPU allocations, calibrate predictions, or observe runtime network activity.
+**Current maturity: early development.** The command set provides hardware inspection, a size-based memory-budget estimate, a bounded CPU integer microbenchmark, read-only GGUF inspection and structure checks, and an opt-in local `llama-bench` adapter. NodeCaliper does not load models itself; the opt-in adapter passes the selected GGUF file to the explicitly selected runtime, which handles model loading. The benchmark validation uses synthetic child processes; a real runtime/model pair has not been run as release evidence. NodeCaliper does not verify model compatibility, weight integrity or model fit, measure the benchmark runtime's GPU allocations, calibrate predictions, or observe runtime network activity.
 
 ## What you can do
 
@@ -12,7 +12,8 @@ NodeCaliper is a native Rust command-line tool for people and organizations eval
 * Compare a supplied model file size against a configurable physical-memory budget.
 * Run a short, intentionally bounded integer CPU diagnostic.
 * Recognize a little-endian GGUF v2/v3 file header through a bounded 24-byte read.
-* Discover selected GGUF metadata identifiers, including architecture and model file type, through an optional size-limited read-only scan. Large or unsupported metadata may produce a partial report; no tensor data is validated.
+* Discover selected GGUF metadata identifiers, including architecture and model file type, through an optional size-limited read-only scan.
+* Check bounded GGUF metadata and tensor-table structure, supported tensor encodings, offsets, sizes, and file extents without reading tensor payloads.
 * Obtain stable, versioned JSON output for scripts.
 
 The application does not bundle an inference engine, weights, web UI or telemetry client. It uses Rust dependencies for JSON parsing, cancellation and platform process management.
@@ -27,13 +28,20 @@ Install a supported Rust toolchain (Rust 1.74 or newer, including Cargo and rust
     cargo run -- cpu-probe --iterations 100000
     cargo run -- model-header --file /path/to/model.gguf --json
     cargo run -- model-summary --file /path/to/model.gguf --json
+    cargo run -- model-validate --file /path/to/model.gguf --json
     cargo run --release -- benchmark --runtime /path/to/llama-bench --model-file /path/to/model.gguf --json
 
 To use an actual local file's size rather than supplying a byte count:
 
     cargo run -- evaluate --model-file /path/to/model.gguf --json
 
-The evaluate command reads file metadata only. The model-header command separately reads exactly 24 bytes and recognizes supported little-endian GGUF header versions. The model-summary command traverses at most 1 MiB of the metadata prefix and at most 128 entries, returning an explicit incomplete status if it cannot finish. It reports only whitelisted architecture identifiers, numeric file types, and declared versus scanned metadata counts; arbitrary names and descriptions are never included. These inspection commands do not load weights or validate the complete format. The filename extension does not imply support for its contents. An available-memory result is only a point-in-time operating-system estimate.
+The evaluate command reads file metadata only. The model-header command reads exactly 24 bytes and recognizes supported little-endian GGUF header versions. The model-summary command traverses at most 1 MiB of the metadata prefix and at most 128 entries, returning an explicit incomplete status if it cannot finish. It reports only whitelisted architecture identifiers, numeric file types, and declared versus scanned metadata counts; arbitrary names and descriptions are never included.
+
+The model-validate command checks all declared metadata entries and tensor-table records within fixed limits: 64 MiB of input traversal, 65,536 metadata entries and tensors, 1,024-byte metadata keys, 4 MiB total metadata-key bytes, 64-byte tensor names, 4 MiB total tensor-name bytes, 1 MiB maximum alignment, and 1,000,000 items per array. Metadata keys must be ASCII and tensor names must be UTF-8. Arbitrary string values are skipped by their declared byte lengths; their UTF-8 encoding and textual meaning are not checked. The command checks supported GGML type layouts, positive dimensions, quantized row sizes, aligned offsets, overflow, overlapping tensor extents, and extents against the selected file length. Unknown or removed tensor type IDs are rejected. It does not read tensor payload bytes, verify their contents, validate every metadata key's meaning, establish model authenticity or compatibility, or predict whether an inference runtime will fit. Its JSON reports `structure_validated: true` only after the bounded structural checks complete, while `tensor_payloads_read`, `contents_validated`, and `runtime_compatibility_verified` remain false.
+
+These inspection commands do not load a model. The filename extension does not imply support for its contents. An available-memory result is only a point-in-time operating-system estimate.
+
+The POSIX release-check script uses Python 3's standard library to build and inspect its temporary GGUF executable smoke fixture; it does not install Python packages.
 
 The benchmark command runs only after you explicitly select a local `llama-bench` executable and GGUF file. It uses fixed arguments, defaults to one CPU thread and zero GPU offload layers, accepts at most 1024 prompt tokens, 256 generated tokens, 5 repetitions, 64 threads, 256 requested GPU layers and 300 seconds, and captures at most 1 MiB from each output stream. It never installs a runtime or downloads a model. The preflight compares current available physical memory with model file size + 512 MiB overhead + 1024 MiB reserve; this estimate does not prove the runtime will fit. See the upstream [`llama-bench` output and timing documentation](https://github.com/ggml-org/llama.cpp/blob/master/tools/llama-bench/README.md).
 

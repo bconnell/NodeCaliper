@@ -56,6 +56,10 @@ if ! command -v cargo >/dev/null 2>&1 || ! command -v rustc >/dev/null 2>&1; the
   echo "Rust/Cargo is required for local validation." >&2
   exit 1
 fi
+if ! command -v python3 >/dev/null 2>&1; then
+  echo "Python 3 is required for the bounded GGUF executable smoke fixture." >&2
+  exit 1
+fi
 printf 'NodeCaliper source revision: %s\n' "$revision"
 rustc --version
 cargo --version
@@ -78,20 +82,65 @@ printf '%s\n' "$inspect_output" | grep -F '"runtime_gpu_allocation_measured":fal
 printf '%s\n' "$evaluate_output" | grep -F '"inference_verified":false' >/dev/null
 printf '%s\n' "$probe_output" | grep -F '"inference_benchmark":false' >/dev/null
 
-if command -v python3 >/dev/null 2>&1; then
-  printf '%s\n' "$inspect_output" "$evaluate_output" "$probe_output" |
-    python3 -c 'import json, sys; records=[json.loads(line) for line in sys.stdin]; assert [x["kind"] for x in records] == ["hardware_snapshot", "memory_budget_estimate", "cpu_integer_probe"]; gpu=records[0].get("gpu_inventory"); assert isinstance(gpu, dict) and gpu.get("status") in {"complete", "partial", "unavailable"} and isinstance(gpu.get("source"), str) and isinstance(gpu.get("adapters"), list) and len(gpu["adapters"]) <= 16; claims=records[0].get("claims", {}); assert claims.get("model_gpu_fit_verified") is False and claims.get("runtime_gpu_allocation_measured") is False'
-else
-  echo "JSON parser check not run (python3 unavailable); exact schema unit tests remain mandatory."
-fi
+printf '%s\n' "$inspect_output" "$evaluate_output" "$probe_output" |
+  python3 -c 'import json, sys; records=[json.loads(line) for line in sys.stdin]; assert [x["kind"] for x in records] == ["hardware_snapshot", "memory_budget_estimate", "cpu_integer_probe"]; gpu=records[0].get("gpu_inventory"); assert isinstance(gpu, dict) and gpu.get("status") in {"complete", "partial", "unavailable"} and isinstance(gpu.get("source"), str) and isinstance(gpu.get("adapters"), list) and len(gpu["adapters"]) <= 16; claims=records[0].get("claims", {}); assert claims.get("model_gpu_fit_verified") is False and claims.get("runtime_gpu_allocation_measured") is False'
 
 if "$bin" model-header --file Cargo.toml --json >/dev/null 2>&1; then
   echo "Expected unsupported model header rejection." >&2
   exit 1
 fi
 
+# Create a bounded GGUF fixture only in Cargo's existing target directory.
+if [ ! -d target ] || [ -L target ]; then
+  echo "Build target must be a non-symlink directory." >&2
+  exit 1
+fi
+fixture_path=$(python3 - <<'PY'
+from pathlib import Path
+import struct
+import tempfile
+
+target = Path("target")
+def gguf_string(value):
+    encoded = value.encode("ascii")
+    return struct.pack("<Q", len(encoded)) + encoded
+
+data = bytearray(b"GGUF")
+data.extend(struct.pack("<IQQ", 3, 1, 2))
+for key, value in (("general.name", "not-for-public-report"),
+                   ("general.architecture", "llama")):
+    data.extend(gguf_string(key))
+    data.extend(struct.pack("<I", 8))
+    data.extend(gguf_string(value))
+data.extend(gguf_string("private.tensor.name"))
+data.extend(struct.pack("<IQIQ", 1, 32, 2, 0))
+data.extend(bytes((-len(data)) % 32))
+data.extend(bytes(range(1, 19)))
+with tempfile.NamedTemporaryFile(prefix="nodecaliper-smoke-", suffix=".gguf",
+                                 dir=target, delete=False) as fixture:
+    fixture.write(data)
+    print(fixture.name)
+PY
+)
+cleanup_fixture() {
+  rm -f "$fixture_path"
+}
+trap cleanup_fixture 0
+trap 'cleanup_fixture; exit 1' HUP INT TERM
+
+summary_output=$("$bin" model-summary --file "$fixture_path" --json)
+validation_output=$("$bin" model-validate --file "$fixture_path" --json)
+printf '%s\n' "$summary_output" "$validation_output" |
+  NODECALIPER_FIXTURE_PATH="$fixture_path" python3 -c 'import json, os, sys; summary, validation=[json.loads(line) for line in sys.stdin]; assert summary["kind"] == "model_metadata_summary" and summary["metadata_scan_complete"] is True and summary["contents_validated"] is False; assert validation["kind"] == "gguf_structure_validation" and validation["metadata_entries_scanned"] == 2 and validation["tensor_count_declared"] == 1 and validation["tensor_entries_scanned"] == 1 and validation["structure_validated"] is True; assert validation["tensor_payloads_read"] is False and validation["contents_validated"] is False and validation["runtime_compatibility_verified"] is False; assert validation["tensor_data_offset_bytes"] % validation["alignment_bytes"] == 0; text=json.dumps([summary, validation]); assert "not-for-public-report" not in text and "private.tensor.name" not in text and os.environ["NODECALIPER_FIXTURE_PATH"] not in text'
+echo "Positive tests passed: GGUF metadata redaction and bounded tensor structure"
+
 if "$bin" model-summary --file Cargo.toml --json >/dev/null 2>&1; then
   echo "Expected unsupported metadata source rejection." >&2
+  exit 1
+fi
+
+if "$bin" model-validate --file Cargo.toml --json >/dev/null 2>&1; then
+  echo "Expected unsupported GGUF structure source rejection." >&2
   exit 1
 fi
 

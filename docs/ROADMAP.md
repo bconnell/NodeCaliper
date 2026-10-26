@@ -12,7 +12,7 @@ These items describe current and planned development; inline status notes identi
 * Local source, test and release-build checks
 
 ## Measured capability assessment
-* Expanded, schema-aware GGUF and other model metadata parsing, full tensor table validation, strict compatibility checking and independently measured memory forecasting (not yet implemented)
+* Bounded GGUF metadata and tensor-table structural validation is implemented on the current local candidate; strict compatibility checking, other model formats and independently measured memory forecasting remain unimplemented
 * Dedicated OS adapters with Windows-native and WSL2 Linux test evidence; a native Linux host remains required
 * Repeatable reports with precise units, explicit uncertainty and provenance
 * Model/runtime-specific memory estimates calibrated against real workloads

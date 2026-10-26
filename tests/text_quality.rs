@@ -29,6 +29,10 @@ fn public_copy_reports_real_maturity_and_limits() {
     assert!(SECURITY.contains("not implement a third-party privacy audit"));
     assert!(SECURITY.contains("256-byte cap"));
     assert!(SECURITY.contains("PnP instance paths and serial numbers are not reported"));
+    assert!(SECURITY.contains(
+        "model-validate command checks GGUF metadata encoding and tensor-table structure"
+    ));
+    assert!(SECURITY.contains("It does not read tensor payloads"));
     assert!(SECURITY.contains("PR_SET_NO_NEW_PRIVS"));
     assert!(SECURITY.contains("the runtime does not start if the kernel cannot set this flag"));
     assert!(SECURITY.contains("This prevents set-user-ID/set-group-ID bits and file capabilities from granting additional privileges through exec."));
@@ -37,6 +41,7 @@ fn public_copy_reports_real_maturity_and_limits() {
     assert!(ARCHITECTURE.contains("failure to set the flag prevents launch"));
     assert!(README.contains("privacy verification design"));
     assert!(README.contains("model-summary"));
+    assert!(README.contains("model-validate"));
     assert!(README.contains("incomplete status"));
     assert!(README.contains("contents") || README.contains("metadata"));
 }
@@ -64,6 +69,10 @@ fn license_and_source_headers_are_consistent() {
         (
             "src/model_metadata.rs",
             include_str!("../src/model_metadata.rs"),
+        ),
+        (
+            "src/model_validate.rs",
+            include_str!("../src/model_validate.rs"),
         ),
         (
             "tests/cli_integration.rs",

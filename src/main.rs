@@ -10,6 +10,7 @@ mod gpu_inventory;
 mod hardware;
 mod model;
 mod model_metadata;
+mod model_validate;
 mod output;
 mod probe;
 
@@ -67,6 +68,10 @@ fn run() -> Result<(), &'static str> {
         cli::Command::ModelSummary { path, json } => {
             let summary = model_metadata::summarize_file(&path)?;
             output::model_summary(&summary, json);
+        }
+        cli::Command::ModelValidate { path, json } => {
+            let report = model_validate::validate_file(&path)?;
+            output::model_validation(&report, json);
         }
         cli::Command::Benchmark {
             runtime,

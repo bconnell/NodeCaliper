@@ -13,6 +13,7 @@ Usage:
   nodecaliper cpu-probe [--iterations COUNT] [--json]
   nodecaliper model-header --file PATH [--json]
   nodecaliper model-summary --file PATH [--json]
+  nodecaliper model-validate --file PATH [--json]
   nodecaliper benchmark --runtime PATH --model-file PATH
       [--prompt-tokens COUNT] [--generation-tokens COUNT] [--repetitions COUNT]
       [--threads COUNT] [--gpu-layers COUNT] [--timeout-seconds COUNT] [--json]
@@ -26,6 +27,7 @@ Defaults: 512 MiB overhead and 1024 MiB reserved memory.
 cpu-probe is a bounded integer microbenchmark, NOT an AI inference benchmark.
 model-header reads only a fixed-size GGUF header, not model weights or metadata.
 model-summary scans a bounded GGUF metadata prefix and may return partial results.
+model-validate checks bounded GGUF metadata and tensor-table structure; tensor payloads are not read.
 benchmark explicitly runs one user-selected local llama-bench process and model.
 Benchmark defaults are CPU-only, one thread, and 64 prompt / 32 generated tokens.
 Limits: 1024 prompt, 256 generated, 5 repetitions, 64 threads, 256 GPU layers, 300 seconds.
@@ -73,6 +75,10 @@ pub enum Command {
         json: bool,
     },
     ModelSummary {
+        path: PathBuf,
+        json: bool,
+    },
+    ModelValidate {
         path: PathBuf,
         json: bool,
     },
@@ -127,7 +133,13 @@ pub fn parse(args: impl Iterator<Item = OsString>) -> Result<Command, &'static s
     }
     if !matches!(
         verb.as_str(),
-        "inspect" | "evaluate" | "cpu-probe" | "model-header" | "model-summary" | "benchmark"
+        "inspect"
+            | "evaluate"
+            | "cpu-probe"
+            | "model-header"
+            | "model-summary"
+            | "model-validate"
+            | "benchmark"
     ) {
         return Err("unknown command");
     }
@@ -141,7 +153,10 @@ pub fn parse(args: impl Iterator<Item = OsString>) -> Result<Command, &'static s
     let mut iterations = 100_000u64;
     let mut seen_iterations = false;
     let mut model_header_path = None;
-    let accepts_file = matches!(verb.as_str(), "model-header" | "model-summary");
+    let accepts_file = matches!(
+        verb.as_str(),
+        "model-header" | "model-summary" | "model-validate"
+    );
     let mut benchmark_runtime = None;
     let mut benchmark_model = None;
     let mut prompt_tokens = DEFAULT_PROMPT_TOKENS;
@@ -280,6 +295,10 @@ pub fn parse(args: impl Iterator<Item = OsString>) -> Result<Command, &'static s
             path: model_header_path.ok_or("model-summary requires --file PATH")?,
             json,
         }),
+        "model-validate" => Ok(Command::ModelValidate {
+            path: model_header_path.ok_or("model-validate requires --file PATH")?,
+            json,
+        }),
         "benchmark" => Ok(Command::Benchmark {
             runtime: benchmark_runtime.ok_or("benchmark requires --runtime PATH")?,
             model: benchmark_model.ok_or("benchmark requires --model-file PATH")?,
@@ -345,6 +364,16 @@ mod tests {
         assert!(matches!(
             parse_words(&["model-summary", "--file", "sample.gguf", "--json"]),
             Ok(Command::ModelSummary { json: true, .. })
+        ));
+    }
+
+    #[test]
+    fn structural_validation_requires_one_explicit_file() {
+        assert!(parse_words(&["model-validate"]).is_err());
+        assert!(parse_words(&["model-validate", "--file", "a", "--file", "b"]).is_err());
+        assert!(matches!(
+            parse_words(&["model-validate", "--file", "sample.gguf", "--json"]),
+            Ok(Command::ModelValidate { json: true, .. })
         ));
     }
 

@@ -14,6 +14,7 @@ Authoritative format references:
 | --- | --- | --- |
 | `model-header` | Little-endian GGUF v2/v3, tensor and metadata counts | Exactly 24 header bytes |
 | `model-summary` | Selected architecture, numeric file type, and scanned count | At most 1 MiB prefix and 128 entries |
+| `model-validate` | Metadata encoding and tensor-table structure, supported tensor sizes, aligned offsets, non-overlapping extents, and file bounds | At most 64 MiB traversed; 65,536 metadata entries and tensors; 64-byte tensor names; 1 MiB alignment; 1,000,000 array items |
 | `evaluate --model-file` | Local file length, for an approximate memory budget | Filesystem metadata only |
 
 Metadata traversal recognizes the GGUF primitive type widths and can skip
@@ -29,9 +30,31 @@ Duplicate or incorrectly typed `general.architecture` or
 `general.file_type` fields prevent a complete-scan result.
 A successful bounded scan does not prove semantic validity of every value.
 
+`model-validate` traverses the declared metadata entries and tensor table
+within fixed limits. It validates GGML type layouts for IDs 0-3, 6-30,
+34-35, and 39-42; removed, unknown, or otherwise unsupported types are
+rejected. It checks positive dimensions, quantized first-dimension divisibility,
+checked tensor-size arithmetic, aligned relative offsets, non-overlapping
+extents, and those extents against the opened file's length. It retains tensor
+names only in a bounded in-memory set for duplicate detection; names and
+arbitrary metadata values are never included in reports.
+
+Metadata keys are required to be ASCII. Tensor names are checked as UTF-8.
+Arbitrary string values, including strings inside arrays, are skipped using
+their declared byte lengths; their UTF-8 encoding and textual meaning are not
+validated.
+
+The structural command does not read tensor payloads. It therefore does not
+check payload bytes, weight integrity, semantic correctness of every metadata
+value, model authenticity, or inference-runtime compatibility. A successful
+report sets `structure_validated: true`, while
+`tensor_payloads_read`, `contents_validated`, and
+`runtime_compatibility_verified` are false. The traversal caps are deliberate;
+files exceeding them are rejected with a bounded error.
+
 ## Not established
 
-- GGUF tensor layout, offsets, weights, or integrity;
+- tensor payload bytes, weight integrity, or all semantic GGUF metadata rules;
 - big-endian format support;
 - model authenticity, provenance, permissions, or licensing;
 - compatibility with an inference runtime or hardware;
@@ -53,6 +76,8 @@ private model strings or file paths in output.
 `metadata_entries_scanned` is the number of entries traversed within
 resource limits. Their difference helps explain incomplete results.
 
-`metadata_scan_complete: true` means only that the bounded traversal
-finished the declared metadata entries. It never implies
-`contents_validated: true`.
+`metadata_scan_complete: true` on `model-summary` means only that the bounded
+prefix traversal finished the declared metadata entries. It never implies
+`contents_validated: true`. `model-validate` completes its narrower structural
+checks only when the command exits successfully; this also never implies
+`contents_validated: true` or runtime compatibility.

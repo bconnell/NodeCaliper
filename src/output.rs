@@ -190,6 +190,42 @@ pub fn model_summary(value: &Summary, json: bool) {
     println!("Model contents and inference compatibility were NOT validated.");
 }
 
+pub fn model_validation_json(value: &crate::model_validate::ValidationReport) -> String {
+    format!(
+        r#"{{"schema_version":1,"kind":"gguf_structure_validation","format":"gguf","format_version":{},"metadata_entries_declared":{},"metadata_entries_scanned":{},"metadata_scan_complete":true,"metadata_bytes_traversed":{},"tensor_count_declared":{},"tensor_entries_scanned":{},"tensor_table_complete":true,"alignment_bytes":{},"tensor_data_offset_bytes":{},"maximum_tensor_end_offset_bytes":{},"tensor_payloads_read":false,"structure_validated":true,"contents_validated":false,"runtime_compatibility_verified":false}}"#,
+        value.header.version,
+        value.header.metadata_entry_count,
+        value.metadata_entries_scanned,
+        value.metadata_bytes_traversed,
+        value.header.tensor_count,
+        value.tensor_entries_scanned,
+        value.alignment_bytes,
+        value.tensor_data_offset_bytes,
+        value.maximum_tensor_end_offset_bytes
+    )
+}
+
+pub fn model_validation(value: &crate::model_validate::ValidationReport, json: bool) {
+    if json {
+        println!("{}", model_validation_json(value));
+        return;
+    }
+    println!("NodeCaliper GGUF structure validation");
+    println!(
+        "Metadata entries checked: {}",
+        value.metadata_entries_scanned
+    );
+    println!("Tensor entries checked: {}", value.tensor_entries_scanned);
+    println!("Tensor alignment: {} bytes", value.alignment_bytes);
+    println!(
+        "Tensor data starts at byte {}",
+        value.tensor_data_offset_bytes
+    );
+    println!("Tensor table and referenced extents are structurally consistent.");
+    println!("Tensor payload bytes were not read or verified.");
+    println!("Model integrity and runtime compatibility were NOT validated.");
+}
+
 pub fn cpu_probe_json(value: &Probe) -> String {
     format!(
         r#"{{"schema_version":1,"kind":"cpu_integer_probe","iterations":{},"elapsed_nanoseconds":{},"checksum":{},"inference_benchmark":false}}"#,
