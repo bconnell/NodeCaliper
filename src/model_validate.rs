@@ -633,6 +633,84 @@ mod tests {
     }
 
     #[test]
+    fn rejects_metadata_key_total_byte_budget() {
+        let entry_count = MAX_TOTAL_METADATA_KEY_BYTES / MAX_KEY_BYTES + 1;
+        let mut bytes = b"GGUF".to_vec();
+        bytes.extend_from_slice(&3u32.to_le_bytes());
+        bytes.extend_from_slice(&0u64.to_le_bytes());
+        bytes.extend_from_slice(&entry_count.to_le_bytes());
+        let prefix = "x".repeat(usize::try_from(MAX_KEY_BYTES).unwrap() - 8);
+        for index in 0..entry_count {
+            let key = format!("{prefix}{index:08}");
+            append_string(&mut bytes, &key);
+            bytes.extend_from_slice(&7u32.to_le_bytes());
+            bytes.push(1);
+        }
+        assert_eq!(
+            validate(&bytes).err(),
+            Some("GGUF metadata-key resource limit exceeded")
+        );
+    }
+
+    #[test]
+    fn rejects_oversized_and_truncated_metadata_arrays() {
+        let mut oversized = b"GGUF".to_vec();
+        oversized.extend_from_slice(&3u32.to_le_bytes());
+        oversized.extend_from_slice(&0u64.to_le_bytes());
+        oversized.extend_from_slice(&1u64.to_le_bytes());
+        append_string(&mut oversized, "example.array");
+        oversized.extend_from_slice(&9u32.to_le_bytes());
+        oversized.extend_from_slice(&0u32.to_le_bytes());
+        oversized.extend_from_slice(&(MAX_ARRAY_ITEMS + 1).to_le_bytes());
+        assert!(validate(&oversized).is_err());
+
+        let mut truncated = b"GGUF".to_vec();
+        truncated.extend_from_slice(&3u32.to_le_bytes());
+        truncated.extend_from_slice(&0u64.to_le_bytes());
+        truncated.extend_from_slice(&1u64.to_le_bytes());
+        append_string(&mut truncated, "example.array");
+        truncated.extend_from_slice(&9u32.to_le_bytes());
+        truncated.extend_from_slice(&7u32.to_le_bytes());
+        truncated.extend_from_slice(&1u64.to_le_bytes());
+        assert!(validate(&truncated).is_err());
+    }
+
+    #[test]
+    fn handles_short_reads_and_opaque_array_string_values() {
+        let mut bytes = b"GGUF".to_vec();
+        bytes.extend_from_slice(&3u32.to_le_bytes());
+        bytes.extend_from_slice(&0u64.to_le_bytes());
+        bytes.extend_from_slice(&1u64.to_le_bytes());
+        append_string(&mut bytes, "example.array");
+        bytes.extend_from_slice(&9u32.to_le_bytes());
+        bytes.extend_from_slice(&8u32.to_le_bytes());
+        bytes.extend_from_slice(&1u64.to_le_bytes());
+        bytes.extend_from_slice(&1u64.to_le_bytes());
+        bytes.push(0xff); // String contents are skipped, not decoded.
+        bytes.resize(
+            bytes.len().div_ceil(DEFAULT_ALIGNMENT as usize) * DEFAULT_ALIGNMENT as usize,
+            0,
+        );
+
+        struct ShortReader<'a> {
+            inner: Cursor<&'a [u8]>,
+        }
+        impl Read for ShortReader<'_> {
+            fn read(&mut self, buffer: &mut [u8]) -> io::Result<usize> {
+                let limit = buffer.len().min(1);
+                self.inner.read(&mut buffer[..limit])
+            }
+        }
+
+        let mut reader = ShortReader {
+            inner: Cursor::new(&bytes),
+        };
+        let report = validate_reader(&mut reader, bytes.len() as u64).unwrap();
+        assert_eq!(report.metadata_entries_scanned, 1);
+        assert_eq!(reader.inner.position(), bytes.len() as u64);
+    }
+
+    #[test]
     fn tensor_and_metadata_counts_are_checked_before_allocation_or_iteration() {
         let mut too_many_tensors = b"GGUF".to_vec();
         too_many_tensors.extend_from_slice(&3u32.to_le_bytes());
