@@ -26,3 +26,11 @@ Presently the tests do not prove:
 * native Linux inventory/runtime behavior or inference performance on broader low-end systems.
 
 Future backend integrations require permission boundaries, timeout, bounded output, process-tree ownership, cleanup after interrupted execution, and deliberate resource-pressure and malformed-input tests before any public claims.
+
+## Integrated main and security review — 2026-10-25 local / 2026-10-26 UTC
+
+- The exact integrated source candidate `39ed19cea19d00da26f5d4cd082639b83b2bc097` passed the native Windows PowerShell 5.1 `scripts/check.ps1` gate on Windows 10 Home x64 with PowerShell 5.1.19041.6456 and rustc/Cargo 1.96.0. The pre-run snapshot was 1.06 GiB free physical RAM, 10.57 GiB Windows commit headroom and 74.61 GiB free disk.
+- That gate passed formatting, Clippy with warnings denied, 75 unit tests, 10 CLI integration tests, 3 text-quality tests, the release build, and positive synthetic GGUF metadata/redaction smoke coverage with three negative controls (invalid header, unsupported summary source, and excessive CPU iterations). It did not launch a real inference runtime or model.
+- The later test-only commit `f3486f6a63471d1262a59bc25bcc4b7f3e109153` expanded the source-header assertions to `benchmark.rs`, `benchmark_process.rs` and `gpu_inventory.rs`. On that exact commit, `cargo test --test text_quality --locked --offline` passed all 3 tests, `cargo fmt --check` passed, and `git diff --check` passed. The full release wrapper has not been rerun on `f3486f6`.
+- Whole-repository source security scan `dbaf5443-3433-4bf1-89c8-4b595bfdc0dd` completed with all 32 tracked files covered at exact revision `39ed19c`. It reports one medium CWE-250 finding: on Linux, the opt-in Unix launcher does not suppress privilege gains from set-user-ID, set-group-ID or file-capability metadata on a user-selected runtime, despite the documented account-permissions boundary. The review was source-only; no native Linux execution or privileged fixture test was available. The finding remains unresolved.
+- Native Linux build/runtime validation, real runtime/model acceptance, current dependency advisory/license database review, representative low-end/shared-GPU measurements, held-out calibration and privacy-observation verification remain unproven. The product remains early development.
