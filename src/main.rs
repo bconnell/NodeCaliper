@@ -65,6 +65,7 @@ fn run() -> Result<(), &'static str> {
             let summary = model_metadata::summarize_file(&path)?;
             output::model_summary(&summary, json);
         }
+        cli::Command::Benchmark { .. } => return Err("benchmark runner is not available yet"),
     }
     Ok(())
 }

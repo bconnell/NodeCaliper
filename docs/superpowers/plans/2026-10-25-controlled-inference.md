@@ -40,11 +40,11 @@
 - `Command::Benchmark { runtime: PathBuf, model: PathBuf, prompt_tokens: u64, generation_tokens: u64, repetitions: u64, threads: u64, gpu_layers: u64, timeout_seconds: u64, json: bool }`
 - New verb `benchmark` requires `--runtime` and `--model-file`; expose the spec defaults and finite maxima.
 
-- [ ] Add parser tests for valid defaults, maxima (including 256 GPU layers), missing required paths, duplicates, unsupported flags, zero values, and values above bounds.
-- [ ] Run focused CLI tests and confirm new tests fail for the missing command/flags.
-- [ ] Implement the bounded request parser and dispatch point without launching a process.
-- [ ] Run focused CLI tests and `cargo fmt --all -- --check`.
-- [ ] Commit the CLI contract.
+- [x] Add parser tests for valid defaults, maxima (including 256 GPU layers), missing required paths, duplicates, unsupported flags, zero values, and values above bounds.
+- [x] Run focused CLI tests and confirm new tests fail for the missing command/flags.
+- [x] Implement the bounded request parser and dispatch point without launching a process.
+- [x] Run focused CLI tests and `cargo fmt --all -- --check`.
+- [x] Commit the CLI contract.
 
 ### Task 2: Runtime JSON contract
 

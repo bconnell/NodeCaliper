@@ -13,6 +13,9 @@ Usage:
   nodecaliper cpu-probe [--iterations COUNT] [--json]
   nodecaliper model-header --file PATH [--json]
   nodecaliper model-summary --file PATH [--json]
+  nodecaliper benchmark --runtime PATH --model-file PATH
+      [--prompt-tokens COUNT] [--generation-tokens COUNT] [--repetitions COUNT]
+      [--threads COUNT] [--gpu-layers COUNT] [--timeout-seconds COUNT] [--json]
   nodecaliper help
   nodecaliper --version
 
@@ -22,12 +25,19 @@ Defaults: 512 MiB overhead and 1024 MiB reserved memory.
 cpu-probe is a bounded integer microbenchmark, NOT an AI inference benchmark.
 model-header reads only a fixed-size GGUF header, not model weights or metadata.
 model-summary scans a bounded GGUF metadata prefix and may return partial results.
-No network requests, inference runtimes, or telemetry are built into this version.";
+benchmark explicitly runs one user-selected local llama-bench process and model.
+No runtime is installed, and no model is downloaded automatically.";
 
 const DEFAULT_OVERHEAD_MIB: u64 = 512;
 const DEFAULT_RESERVE_MIB: u64 = 1024;
 const MAX_MIB: u64 = 1_048_576;
 const MAX_PROBE_ITERATIONS: u64 = 5_000_000;
+const DEFAULT_PROMPT_TOKENS: u64 = 64;
+const DEFAULT_GENERATION_TOKENS: u64 = 32;
+const DEFAULT_BENCHMARK_REPETITIONS: u64 = 1;
+const DEFAULT_BENCHMARK_THREADS: u64 = 1;
+const DEFAULT_BENCHMARK_GPU_LAYERS: u64 = 0;
+const DEFAULT_BENCHMARK_TIMEOUT_SECONDS: u64 = 120;
 
 #[derive(Debug)]
 pub enum ModelSource {
@@ -58,6 +68,17 @@ pub enum Command {
     },
     ModelSummary {
         path: PathBuf,
+        json: bool,
+    },
+    Benchmark {
+        runtime: PathBuf,
+        model: PathBuf,
+        prompt_tokens: u64,
+        generation_tokens: u64,
+        repetitions: u64,
+        threads: u64,
+        gpu_layers: u64,
+        timeout_seconds: u64,
         json: bool,
     },
 }
@@ -100,7 +121,7 @@ pub fn parse(args: impl Iterator<Item = OsString>) -> Result<Command, &'static s
     }
     if !matches!(
         verb.as_str(),
-        "inspect" | "evaluate" | "cpu-probe" | "model-header" | "model-summary"
+        "inspect" | "evaluate" | "cpu-probe" | "model-header" | "model-summary" | "benchmark"
     ) {
         return Err("unknown command");
     }
@@ -115,6 +136,20 @@ pub fn parse(args: impl Iterator<Item = OsString>) -> Result<Command, &'static s
     let mut seen_iterations = false;
     let mut model_header_path = None;
     let accepts_file = matches!(verb.as_str(), "model-header" | "model-summary");
+    let mut benchmark_runtime = None;
+    let mut benchmark_model = None;
+    let mut prompt_tokens = DEFAULT_PROMPT_TOKENS;
+    let mut generation_tokens = DEFAULT_GENERATION_TOKENS;
+    let mut repetitions = DEFAULT_BENCHMARK_REPETITIONS;
+    let mut threads = DEFAULT_BENCHMARK_THREADS;
+    let mut gpu_layers = DEFAULT_BENCHMARK_GPU_LAYERS;
+    let mut timeout_seconds = DEFAULT_BENCHMARK_TIMEOUT_SECONDS;
+    let mut seen_prompt_tokens = false;
+    let mut seen_generation_tokens = false;
+    let mut seen_repetitions = false;
+    let mut seen_threads = false;
+    let mut seen_gpu_layers = false;
+    let mut seen_timeout_seconds = false;
 
     while let Some(argument) = args.next() {
         let flag = text(argument)?;
@@ -133,6 +168,20 @@ pub fn parse(args: impl Iterator<Item = OsString>) -> Result<Command, &'static s
                     return Err("model file path must not be empty");
                 }
                 source = Some(ModelSource::File(PathBuf::from(path)));
+            }
+            "--runtime" if verb == "benchmark" && benchmark_runtime.is_none() => {
+                let path = value(&mut args)?;
+                if path.is_empty() {
+                    return Err("runtime path must not be empty");
+                }
+                benchmark_runtime = Some(PathBuf::from(path));
+            }
+            "--model-file" if verb == "benchmark" && benchmark_model.is_none() => {
+                let path = value(&mut args)?;
+                if path.is_empty() {
+                    return Err("model file path must not be empty");
+                }
+                benchmark_model = Some(PathBuf::from(path));
             }
             "--overhead-mib" if verb == "evaluate" && !seen_overhead => {
                 overhead_mib = number(&mut args)?;
@@ -162,6 +211,48 @@ pub fn parse(args: impl Iterator<Item = OsString>) -> Result<Command, &'static s
                     return Err("iterations must be between 1 and 5000000");
                 }
             }
+            "--prompt-tokens" if verb == "benchmark" && !seen_prompt_tokens => {
+                prompt_tokens = number(&mut args)?;
+                seen_prompt_tokens = true;
+                if !(1..=1024).contains(&prompt_tokens) {
+                    return Err("prompt tokens must be between 1 and 1024");
+                }
+            }
+            "--generation-tokens" if verb == "benchmark" && !seen_generation_tokens => {
+                generation_tokens = number(&mut args)?;
+                seen_generation_tokens = true;
+                if !(1..=256).contains(&generation_tokens) {
+                    return Err("generation tokens must be between 1 and 256");
+                }
+            }
+            "--repetitions" if verb == "benchmark" && !seen_repetitions => {
+                repetitions = number(&mut args)?;
+                seen_repetitions = true;
+                if !(1..=5).contains(&repetitions) {
+                    return Err("repetitions must be between 1 and 5");
+                }
+            }
+            "--threads" if verb == "benchmark" && !seen_threads => {
+                threads = number(&mut args)?;
+                seen_threads = true;
+                if !(1..=64).contains(&threads) {
+                    return Err("threads must be between 1 and 64");
+                }
+            }
+            "--gpu-layers" if verb == "benchmark" && !seen_gpu_layers => {
+                gpu_layers = number(&mut args)?;
+                seen_gpu_layers = true;
+                if gpu_layers > 256 {
+                    return Err("GPU layers must be between 0 and 256");
+                }
+            }
+            "--timeout-seconds" if verb == "benchmark" && !seen_timeout_seconds => {
+                timeout_seconds = number(&mut args)?;
+                seen_timeout_seconds = true;
+                if !(1..=300).contains(&timeout_seconds) {
+                    return Err("timeout must be between 1 and 300 seconds");
+                }
+            }
             _ => return Err("unknown, duplicate, or unsupported option"),
         }
     }
@@ -181,6 +272,17 @@ pub fn parse(args: impl Iterator<Item = OsString>) -> Result<Command, &'static s
         }),
         "model-summary" => Ok(Command::ModelSummary {
             path: model_header_path.ok_or("model-summary requires --file PATH")?,
+            json,
+        }),
+        "benchmark" => Ok(Command::Benchmark {
+            runtime: benchmark_runtime.ok_or("benchmark requires --runtime PATH")?,
+            model: benchmark_model.ok_or("benchmark requires --model-file PATH")?,
+            prompt_tokens,
+            generation_tokens,
+            repetitions,
+            threads,
+            gpu_layers,
+            timeout_seconds,
             json,
         }),
         _ => Err("unknown command"),
@@ -238,6 +340,141 @@ mod tests {
             parse_words(&["model-summary", "--file", "sample.gguf", "--json"]),
             Ok(Command::ModelSummary { json: true, .. })
         ));
+    }
+
+    #[test]
+    fn benchmark_accepts_explicit_local_paths_with_safe_defaults() {
+        match parse_words(&[
+            "benchmark",
+            "--runtime",
+            "llama-bench.exe",
+            "--model-file",
+            "model.gguf",
+            "--json",
+        ]) {
+            Ok(Command::Benchmark {
+                runtime,
+                model,
+                prompt_tokens: 64,
+                generation_tokens: 32,
+                repetitions: 1,
+                threads: 1,
+                gpu_layers: 0,
+                timeout_seconds: 120,
+                json: true,
+            }) if runtime == PathBuf::from("llama-bench.exe")
+                && model == PathBuf::from("model.gguf") => {}
+            _ => panic!("unexpected benchmark defaults"),
+        }
+    }
+
+    #[test]
+    fn benchmark_accepts_documented_maximum_bounds() {
+        match parse_words(&[
+            "benchmark",
+            "--runtime",
+            "llama-bench.exe",
+            "--model-file",
+            "model.gguf",
+            "--prompt-tokens",
+            "1024",
+            "--generation-tokens",
+            "256",
+            "--repetitions",
+            "5",
+            "--threads",
+            "64",
+            "--gpu-layers",
+            "256",
+            "--timeout-seconds",
+            "300",
+        ]) {
+            Ok(Command::Benchmark {
+                prompt_tokens: 1024,
+                generation_tokens: 256,
+                repetitions: 5,
+                threads: 64,
+                gpu_layers: 256,
+                timeout_seconds: 300,
+                ..
+            }) => {}
+            _ => panic!("documented benchmark bounds were not preserved"),
+        }
+    }
+
+    #[test]
+    fn benchmark_requires_one_runtime_and_model_and_rejects_bad_controls() {
+        assert!(parse_words(&["benchmark", "--model-file", "model.gguf"]).is_err());
+        assert!(parse_words(&["benchmark", "--runtime", "llama-bench.exe"]).is_err());
+        assert!(parse_words(&[
+            "benchmark",
+            "--runtime",
+            "a",
+            "--runtime",
+            "b",
+            "--model-file",
+            "model.gguf",
+        ])
+        .is_err());
+        assert!(parse_words(&[
+            "benchmark",
+            "--runtime",
+            "a",
+            "--model-file",
+            "model.gguf",
+            "--model-file",
+            "other.gguf",
+        ])
+        .is_err());
+        for (option, value) in [
+            ("--prompt-tokens", "0"),
+            ("--prompt-tokens", "1025"),
+            ("--generation-tokens", "0"),
+            ("--generation-tokens", "257"),
+            ("--repetitions", "0"),
+            ("--repetitions", "6"),
+            ("--threads", "0"),
+            ("--threads", "65"),
+            ("--gpu-layers", "257"),
+            ("--timeout-seconds", "0"),
+            ("--timeout-seconds", "301"),
+        ] {
+            assert!(
+                parse_words(&[
+                    "benchmark",
+                    "--runtime",
+                    "a",
+                    "--model-file",
+                    "model.gguf",
+                    option,
+                    value,
+                ])
+                .is_err(),
+                "accepted {option}={value}"
+            );
+        }
+        assert!(parse_words(&[
+            "benchmark",
+            "--runtime",
+            "a",
+            "--model-file",
+            "model.gguf",
+            "--prompt-tokens",
+            "64",
+            "--prompt-tokens",
+            "64",
+        ])
+        .is_err());
+        assert!(parse_words(&[
+            "benchmark",
+            "--runtime",
+            "a",
+            "--model-file",
+            "model.gguf",
+            "--model-bytes",
+            "1",
+        ])
+        .is_err());
     }
 
     #[test]
