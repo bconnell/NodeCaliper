@@ -210,7 +210,7 @@ pub fn benchmark_json(value: &ResultReport) -> String {
             "prompt_processing": benchmark_case_json(&value.prompt),
             "token_generation": benchmark_case_json(&value.generation),
             "process_wall_milliseconds": value.process_elapsed_millis,
-            "timing_scope": "process wall time includes runtime startup and benchmark execution; llama-bench prompt processing and token generation exclude tokenization and sampling",
+            "timing_scope": "process wall time includes runtime startup and benchmark execution; llama-bench excludes tokenization and sampling from prompt-processing and token-generation timing",
         },
         "process_memory": {
             "peak_working_set_bytes": value.process_peak_working_set_bytes,
