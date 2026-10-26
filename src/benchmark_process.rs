@@ -681,6 +681,7 @@ mod tests {
     use std::path::PathBuf;
     use std::sync::atomic::AtomicBool;
     use std::sync::mpsc::{self, Receiver, SyncSender};
+    use std::time::{SystemTime, UNIX_EPOCH};
 
     fn request() -> Request {
         Request {
@@ -693,6 +694,22 @@ mod tests {
             gpu_layers: 0,
             timeout_seconds: 120,
         }
+    }
+
+    fn test_artifact_path(prefix: &str, extension: &str) -> PathBuf {
+        let executable = std::env::current_exe().expect("test executable should be available");
+        let directory = executable
+            .parent()
+            .expect("test executable should have a parent directory");
+        let timestamp = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .expect("system clock should be valid")
+            .as_nanos();
+
+        directory.join(format!(
+            "{prefix}-{}-{timestamp}.{extension}",
+            std::process::id()
+        ))
     }
 
     fn test_command(script: &str) -> Command {
@@ -939,7 +956,6 @@ mod tests {
     #[test]
     fn windows_child_stays_suspended_until_after_job_assignment() {
         use std::fs;
-        use std::time::{SystemTime, UNIX_EPOCH};
 
         struct Cleanup(PathBuf);
         impl Drop for Cleanup {
@@ -948,13 +964,7 @@ mod tests {
             }
         }
 
-        let timestamp = SystemTime::now()
-            .duration_since(UNIX_EPOCH)
-            .expect("system clock should be valid")
-            .as_nanos();
-        let marker = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-            .join("target")
-            .join(format!("suspended-child-{timestamp}.tmp"));
+        let marker = test_artifact_path("suspended-child", "tmp");
         let _cleanup = Cleanup(marker.clone());
         let path = marker.to_string_lossy().replace('\'', "''");
         let script = format!("Set-Content -LiteralPath '{path}' -Value started");
@@ -1118,7 +1128,6 @@ mod tests {
     fn memory_preflight_requires_known_sufficient_headroom_before_spawn() {
         use std::fs::{self, OpenOptions};
         use std::io::Write;
-        use std::time::{SystemTime, UNIX_EPOCH};
 
         struct OwnedModel(PathBuf);
         impl Drop for OwnedModel {
@@ -1127,13 +1136,7 @@ mod tests {
             }
         }
 
-        let timestamp = SystemTime::now()
-            .duration_since(UNIX_EPOCH)
-            .expect("system clock should be valid")
-            .as_nanos();
-        let path = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-            .join("target")
-            .join(format!("benchmark-preflight-{timestamp}.gguf"));
+        let path = test_artifact_path("benchmark-preflight", "gguf");
         let _cleanup = OwnedModel(path.clone());
         let mut file = OpenOptions::new()
             .create_new(true)
