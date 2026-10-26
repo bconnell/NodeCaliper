@@ -77,12 +77,12 @@
 - `pub struct ResultReport` combines the request's safe numeric settings and model length with parsed metrics, elapsed wall time, and explicitly sourced working-set measurement.
 - Child uses `-m`, `-p`, `-n`, `-r`, `-t`, `-ngl`, `-o json`, and `--no-warmup`; it receives no remote-model arguments.
 
-- [ ] Add harmless local fake-runtime integration cases for the exact argument vector, success JSON, invalid runtime/model files and GGUF headers, insufficient/unknown memory, nonzero exit, output overflow, timeout, Ctrl-C, and process cleanup.
-- [ ] Run those cases and confirm failures are caused by the absent runner behaviors.
-- [ ] Add `ctrlc`; implement regular-file and GGUF-header checks, checked size-plus-overhead-plus-reserve preflight, fixed child arguments, known HF token environment removal, 1 MiB draining capture, 25 ms polling, wall time, Windows high-water working-set query, Linux `VmHWM` sampling, and timeout/overflow/Ctrl-C process-group termination and reaping.
-- [ ] Connect CLI dispatch to the runner and JSON/text output.
-- [ ] Run focused process tests, all Rust tests serially, formatting, and Clippy.
-- [ ] Commit runner.
+- [x] Add synthetic local child-process tests for fixed arguments, successful report parsing, invalid files/headers and memory preflight, nonzero exit, output overflow, timeout, cancellation, cleanup, environment-token removal and report redaction. Add a production executable test for path-redacted refusal without launching an inference runtime.
+- [x] Run focused process tests and the complete Rust suite serially; the exact Windows gate result is recorded under Task 4.
+- [x] Add `ctrlc`; implement regular-file and GGUF-header checks, checked size-plus-overhead-plus-reserve preflight, fixed child arguments, known HF token environment removal, 1 MiB draining capture, 25 ms polling, wall time, Windows high-water working-set query, Linux `VmHWM` sampling, and timeout/overflow/cancellation process-group termination and reaping.
+- [x] Connect CLI dispatch to the runner and JSON/text output.
+- [x] Run all Rust tests serially, formatting, and Clippy.
+- [x] Commit the runner (`4bbeb33`) and the final report-qualification fix (`00e8abe`).
 
 ### Task 4: User contract and release gate
 
@@ -90,9 +90,10 @@
 - Modify: `README.md`, `docs/ARCHITECTURE.md`, `docs/ROADMAP.md`, `docs/RELEASE_ACCEPTANCE.md`, `docs/VALIDATION.md`, `scripts/check.ps1`, `scripts/check.sh`
 - Test: `tests/cli_integration.rs`
 
-- [ ] Add production executable integration tests for refusal on unknown/low memory and no path leakage; keep the normal test path independent from any installed runtime or model.
-- [ ] Run focused tests and observe the missing acceptance behavior.
-- [ ] Document the exact command, controls, timing/memory semantics, runtime trust boundary, GPU-layer opt-in, and still-unimplemented calibration/privacy requirements.
-- [ ] Extend both local gates with only deterministic synthetic cases; preserve serial bounded execution and fail-closed resource checks.
-- [ ] Run the native PowerShell 5.1 gate on the exact clean candidate after a fresh resource reading; run Linux only if a native toolchain is available and safely provisioned in the existing environment.
+- [x] Add a production executable integration case for path-redacted refusal without launching a runtime; unit tests cover unknown and insufficient-memory preflight.
+- [x] Run the complete serial Rust suite, including the path-redaction integration, memory-preflight boundaries and synthetic process cases.
+- [x] Document the command, controls, timing/memory semantics, runtime trust boundary, GPU-layer opt-in, and remaining calibration/privacy requirements.
+- [x] Confirm both local scripts run the all-target test suite serially with one Cargo build job; tests use only synthetic child processes and do not invoke an installed model runtime.
+- [x] Run `scripts/check.ps1` under Windows PowerShell 5.1 on clean candidate `00e8abe73c1eda22f7d3e17c14a0e0c5530f37a`; formatting, Clippy, 72 tests, release build, positive smoke, and three negative controls passed.
+- [ ] Run the native Linux gate when a native Linux toolchain is available. WSL relay checks are not native Linux evidence.
 - [ ] Security-diff scan, inspect final branch/tree, integrate the coherent validated slice into `main`, and retire only proven merged refs.
