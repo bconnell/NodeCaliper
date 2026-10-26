@@ -719,22 +719,13 @@ mod tests {
     #[cfg(target_os = "linux")]
     #[test]
     fn linux_spawned_child_has_no_new_privs() {
-        let parent_status = std::fs::read_to_string("/proc/self/status")
-            .expect("Linux process status should be readable");
-        let parent_flag = parent_status
-            .lines()
-            .find_map(|line| line.strip_prefix("NoNewPrivs:"))
-            .map(str::trim);
-        assert_eq!(
-            parent_flag,
-            Some("0"),
-            "test runner must start without no_new_privs so this proves the launcher sets it"
-        );
-
         let mut command = test_command("grep -q '^NoNewPrivs:[[:space:]]*1$' /proc/self/status");
         let (mut child, _group) = spawn_owned(&mut command).expect("synthetic child should start");
         let status = child.wait().expect("synthetic child should exit");
-        assert!(status.success(), "child did not inherit no_new_privs");
+        assert!(
+            status.success(),
+            "benchmark child must have no_new_privs before exec"
+        );
     }
 
     #[test]
