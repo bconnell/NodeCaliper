@@ -79,11 +79,15 @@
 
 - [x] Add synthetic local child-process tests for fixed arguments, successful report parsing, invalid files/headers and memory preflight, nonzero exit, output overflow, timeout, cancellation, cleanup, environment-token removal and report redaction. Add a production executable test for path-redacted refusal without launching an inference runtime.
 - [x] Run focused process tests and the complete Rust suite serially; the exact Windows gate result is recorded under Task 4.
-- [x] Add `ctrlc`; implement regular-file and GGUF-header checks, checked size-plus-overhead-plus-reserve preflight, fixed child arguments, known HF token environment removal, 1 MiB draining capture, 25 ms polling, wall time, Windows high-water working-set query, Linux `VmHWM` sampling, and timeout/overflow/cancellation process-group termination and reaping.
+- [x] Add `ctrlc`; implement regular-file and GGUF-header checks, checked size-plus-overhead-plus-reserve preflight, fixed child arguments, known HF token environment removal, 1 MiB draining capture, 25 ms polling, wall time, Windows high-water working-set query, Linux `VmHWM` sampling, and timeout/overflow/cancellation termination of the owned child and process group/Job Object.
 - [x] Connect CLI dispatch to the runner and JSON/text output.
 - [x] Run all Rust tests serially, formatting, and Clippy.
 - [x] Commit the runner (`4bbeb33`) and the final report-qualification fix (`00e8abe`).
 - [x] Close the Windows launch-order gap by creating the child suspended, assigning it to the owned Job Object, and only then resuming its primary thread; add a deterministic marker-file regression test.
+- [x] Bound pipe-reader joins to one second and return a fixed error when inherited handles remain open; add a synthetic blocked-reader regression and document that detached Unix descendants can escape process-group cleanup.
+- [x] Bound direct-child termination polling to one second, report cleanup failure with a fixed message, and add a synthetic live-child timeout regression.
+- [x] Reset cancellation before registering the Ctrl-C handler so a cancellation arriving during setup is retained; add a regression for the registration race.
+- [x] Re-run all targets serially and Clippy after the pipe-drain and cancellation fixes; the focused regressions, 63 unit tests, 9 CLI integration tests, 3 text-quality tests, and Clippy passed on the current Windows checkout.
 
 ### Task 4: User contract and release gate
 

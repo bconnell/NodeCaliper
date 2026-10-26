@@ -13,6 +13,8 @@ const MEMORY_OVERHEAD_MIB: u64 = 512;
 const MEMORY_RESERVE_MIB: u64 = 1024;
 const CAPTURE_LIMIT_BYTES: usize = benchmark::MAX_RUNTIME_OUTPUT_BYTES;
 const POLL_INTERVAL: Duration = Duration::from_millis(25);
+const PIPE_DRAIN_TIMEOUT: Duration = Duration::from_secs(1);
+const PROCESS_TERMINATION_TIMEOUT: Duration = Duration::from_secs(1);
 
 static CANCEL_REQUESTED: AtomicBool = AtomicBool::new(false);
 static CTRL_C_HANDLER: OnceLock<bool> = OnceLock::new();
@@ -33,8 +35,7 @@ struct Preflight {
 }
 
 pub fn run(request: &Request, available_memory: Option<u64>) -> Result<ResultReport, &'static str> {
-    register_ctrl_c_handler()?;
-    CANCEL_REQUESTED.store(false, Ordering::SeqCst);
+    initialize_cancellation(&CANCEL_REQUESTED, register_ctrl_c_handler)?;
 
     let preflight = validate_and_preflight(request, available_memory)?;
     let command = benchmark_command(request);
@@ -164,6 +165,14 @@ fn register_ctrl_c_handler() -> Result<(), &'static str> {
     }
 }
 
+fn initialize_cancellation(
+    cancel_requested: &AtomicBool,
+    register_handler: impl FnOnce() -> Result<(), &'static str>,
+) -> Result<(), &'static str> {
+    cancel_requested.store(false, Ordering::SeqCst);
+    register_handler()
+}
+
 fn execute_command(
     mut command: Command,
     timeout: Duration,
@@ -189,8 +198,9 @@ fn execute_command(
     let (output, errors) = match (output, errors) {
         (Ok(output), Ok(errors)) => (output, errors),
         _ => {
-            terminate_owned(&mut child, &process_group);
-            return Err("benchmark output pipes could not be created");
+            return Err(terminate_owned(&mut child, &process_group)
+                .err()
+                .unwrap_or("benchmark output pipes could not be created"));
         }
     };
 
@@ -198,16 +208,19 @@ fn execute_command(
     let output_reader = match start_pipe_reader(output, true, Arc::clone(&too_large)) {
         Ok(reader) => reader,
         Err(_) => {
-            terminate_owned(&mut child, &process_group);
-            return Err("benchmark output reader could not be started");
+            return Err(terminate_owned(&mut child, &process_group)
+                .err()
+                .unwrap_or("benchmark output reader could not be started"));
         }
     };
     let error_reader = match start_pipe_reader(errors, false, Arc::clone(&too_large)) {
         Ok(reader) => reader,
         Err(_) => {
-            terminate_owned(&mut child, &process_group);
-            let _ = output_reader.join();
-            return Err("benchmark output reader could not be started");
+            let cleanup = terminate_owned(&mut child, &process_group);
+            discard_pipe_reader(output_reader, Instant::now() + PIPE_DRAIN_TIMEOUT);
+            return Err(cleanup
+                .err()
+                .unwrap_or("benchmark output reader could not be started"));
         }
     };
 
@@ -218,40 +231,41 @@ fn execute_command(
                 Some(peak_working_set_bytes.map_or(sample, |prior: u64| prior.max(sample)));
         }
         if too_large.load(Ordering::SeqCst) {
-            terminate_owned(&mut child, &process_group);
-            let _ = output_reader.join();
-            let _ = error_reader.join();
-            return Err("benchmark output exceeded the supported bound");
+            let cleanup = terminate_owned(&mut child, &process_group);
+            discard_pipe_readers(output_reader, error_reader);
+            return Err(cleanup
+                .err()
+                .unwrap_or("benchmark output exceeded the supported bound"));
         }
         if cancel_requested.load(Ordering::SeqCst) {
-            terminate_owned(&mut child, &process_group);
-            let _ = output_reader.join();
-            let _ = error_reader.join();
-            return Err("benchmark was canceled");
+            let cleanup = terminate_owned(&mut child, &process_group);
+            discard_pipe_readers(output_reader, error_reader);
+            return Err(cleanup.err().unwrap_or("benchmark was canceled"));
         }
         if started.elapsed() >= timeout {
-            terminate_owned(&mut child, &process_group);
-            let _ = output_reader.join();
-            let _ = error_reader.join();
-            return Err("benchmark exceeded its time limit");
+            let cleanup = terminate_owned(&mut child, &process_group);
+            discard_pipe_readers(output_reader, error_reader);
+            return Err(cleanup.err().unwrap_or("benchmark exceeded its time limit"));
         }
 
         match child.try_wait() {
             Ok(Some(status)) => break status,
             Ok(None) => thread::sleep(POLL_INTERVAL),
             Err(_) => {
-                terminate_owned(&mut child, &process_group);
-                let _ = output_reader.join();
-                let _ = error_reader.join();
-                return Err("benchmark process status could not be read");
+                let cleanup = terminate_owned(&mut child, &process_group);
+                discard_pipe_readers(output_reader, error_reader);
+                return Err(cleanup
+                    .err()
+                    .unwrap_or("benchmark process status could not be read"));
             }
         }
     };
 
-    // A runtime must not leave helper processes holding the captured pipes open.
+    // Terminate the owned group, then drain its pipes only for a bounded time.
     terminate_group(&process_group);
-    let stdout = finish_pipe_reader(output_reader)?;
-    finish_error_reader(error_reader)?;
+    let drain_deadline = Instant::now() + PIPE_DRAIN_TIMEOUT;
+    let stdout = finish_pipe_reader_until(output_reader, drain_deadline)?;
+    finish_error_reader_until(error_reader, drain_deadline)?;
     if too_large.load(Ordering::SeqCst) {
         return Err("benchmark output exceeded the supported bound");
     }
@@ -306,24 +320,59 @@ fn start_pipe_reader<R: Read + Send + 'static>(
     })
 }
 
-fn finish_pipe_reader(
+fn finish_pipe_reader_until(
     reader: JoinHandle<Result<Option<Vec<u8>>, ()>>,
+    deadline: Instant,
 ) -> Result<Vec<u8>, &'static str> {
-    reader
-        .join()
-        .map_err(|_| "benchmark output reader failed")?
-        .map_err(|_| "benchmark output reader failed")?
+    join_pipe_reader_until(reader, deadline, "benchmark output reader failed")?
         .ok_or("benchmark output reader returned no data")
 }
 
-fn finish_error_reader(
+#[cfg(test)]
+fn finish_pipe_reader_with_timeout(
     reader: JoinHandle<Result<Option<Vec<u8>>, ()>>,
+    timeout: Duration,
+) -> Result<Vec<u8>, &'static str> {
+    finish_pipe_reader_until(reader, Instant::now() + timeout)
+}
+
+fn finish_error_reader_until(
+    reader: JoinHandle<Result<Option<Vec<u8>>, ()>>,
+    deadline: Instant,
 ) -> Result<(), &'static str> {
-    reader
+    join_pipe_reader_until(reader, deadline, "benchmark error reader failed").map(|_| ())
+}
+
+fn join_pipe_reader_until(
+    reader: JoinHandle<Result<Option<Vec<u8>>, ()>>,
+    deadline: Instant,
+    reader_failure: &'static str,
+) -> Result<Option<Vec<u8>>, &'static str> {
+    while !reader.is_finished() {
+        let remaining = deadline.saturating_duration_since(Instant::now());
+        if remaining.is_zero() {
+            return Err("benchmark output pipes did not close within the bounded drain time");
+        }
+        thread::sleep(POLL_INTERVAL.min(remaining));
+    }
+    let output = reader
         .join()
-        .map_err(|_| "benchmark error reader failed")?
-        .map(|_| ())
-        .map_err(|_| "benchmark error reader failed")
+        .map_err(|_| reader_failure)?
+        .map_err(|_| reader_failure)?;
+    Ok(output)
+}
+
+fn discard_pipe_reader(reader: JoinHandle<Result<Option<Vec<u8>>, ()>>, deadline: Instant) {
+    let _ = join_pipe_reader_until(reader, deadline, "benchmark output reader failed");
+}
+
+fn discard_pipe_readers(
+    output_reader: JoinHandle<Result<Option<Vec<u8>>, ()>>,
+    error_reader: JoinHandle<Result<Option<Vec<u8>>, ()>>,
+) {
+    let deadline = Instant::now() + PIPE_DRAIN_TIMEOUT;
+    discard_pipe_reader(output_reader, deadline);
+    discard_pipe_reader(error_reader, deadline);
 }
 
 fn spawn_owned(command: &mut Command) -> Result<(Child, OwnedProcessGroup), &'static str> {
@@ -332,12 +381,14 @@ fn spawn_owned(command: &mut Command) -> Result<(Child, OwnedProcessGroup), &'st
         let group = OwnedProcessGroup::new()?;
         let mut child = spawn_suspended(command)?;
         if group.assign(&child).is_err() {
-            terminate_owned(&mut child, &group);
-            return Err("benchmark process could not be placed in its owned job");
+            return Err(terminate_owned(&mut child, &group)
+                .err()
+                .unwrap_or("benchmark process could not be placed in its owned job"));
         }
         if resume_suspended(&child).is_err() {
-            terminate_owned(&mut child, &group);
-            return Err("benchmark process could not be resumed after containment");
+            return Err(terminate_owned(&mut child, &group)
+                .err()
+                .unwrap_or("benchmark process could not be resumed after containment"));
         }
         Ok((child, group))
     }
@@ -480,10 +531,27 @@ struct OwnedProcessGroup {
 #[cfg(not(any(unix, windows)))]
 struct OwnedProcessGroup;
 
-fn terminate_owned(child: &mut Child, group: &OwnedProcessGroup) {
+fn terminate_owned(child: &mut Child, group: &OwnedProcessGroup) -> Result<(), &'static str> {
     terminate_group(group);
     let _ = child.kill();
-    let _ = child.wait();
+    wait_for_process_exit(child, PROCESS_TERMINATION_TIMEOUT)
+}
+
+fn wait_for_process_exit(child: &mut Child, timeout: Duration) -> Result<(), &'static str> {
+    let started = Instant::now();
+    loop {
+        match child.try_wait() {
+            Ok(Some(_)) => return Ok(()),
+            Ok(None) => {}
+            Err(_) => return Err("benchmark process status could not be read during cleanup"),
+        }
+
+        let remaining = timeout.saturating_sub(started.elapsed());
+        if remaining.is_zero() {
+            return Err("benchmark process did not terminate within the bounded cleanup time");
+        }
+        thread::sleep(POLL_INTERVAL.min(remaining));
+    }
 }
 
 #[cfg(windows)]
@@ -572,8 +640,10 @@ fn working_set_source() -> &'static str {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::io;
     use std::path::PathBuf;
     use std::sync::atomic::AtomicBool;
+    use std::sync::mpsc::{self, Receiver, SyncSender};
 
     fn request() -> Request {
         Request {
@@ -607,6 +677,79 @@ mod tests {
             command.args(["-c", script]);
             command
         }
+    }
+
+    #[test]
+    fn cancellation_arriving_during_handler_registration_is_preserved() {
+        let cancellation = AtomicBool::new(false);
+        initialize_cancellation(&cancellation, || {
+            cancellation.store(true, Ordering::SeqCst);
+            Ok(())
+        })
+        .expect("synthetic handler registration should succeed");
+
+        assert!(cancellation.load(Ordering::SeqCst));
+    }
+
+    struct BlockingReader {
+        started: Option<SyncSender<()>>,
+        release: Receiver<()>,
+        finished: SyncSender<()>,
+    }
+
+    impl Drop for BlockingReader {
+        fn drop(&mut self) {
+            let _ = self.finished.send(());
+        }
+    }
+
+    impl Read for BlockingReader {
+        fn read(&mut self, _buffer: &mut [u8]) -> io::Result<usize> {
+            if let Some(started) = self.started.take() {
+                let _ = started.send(());
+            }
+            let _ = self.release.recv();
+            Ok(0)
+        }
+    }
+
+    #[test]
+    fn pipe_reader_join_returns_when_pipe_does_not_close_within_bound() {
+        let (started_sender, started) = mpsc::sync_channel(1);
+        let (release, release_receiver) = mpsc::sync_channel(1);
+        let (finished_sender, finished) = mpsc::sync_channel(1);
+        let reader = BlockingReader {
+            started: Some(started_sender),
+            release: release_receiver,
+            finished: finished_sender,
+        };
+        let child_reader = start_pipe_reader(reader, true, Arc::new(AtomicBool::new(false)))
+            .expect("synthetic pipe reader should start");
+        started
+            .recv_timeout(Duration::from_secs(1))
+            .expect("synthetic reader should block in read");
+        let release_timer = thread::spawn(move || {
+            thread::sleep(Duration::from_millis(500));
+            let _ = release.send(());
+        });
+
+        let started_at = Instant::now();
+        let result = finish_pipe_reader_with_timeout(child_reader, Duration::from_millis(50));
+        let elapsed = started_at.elapsed();
+        release_timer
+            .join()
+            .expect("test reader release timer should finish");
+        finished
+            .recv_timeout(Duration::from_secs(1))
+            .expect("detached test reader should finish after release");
+        assert_eq!(
+            result.unwrap_err(),
+            "benchmark output pipes did not close within the bounded drain time"
+        );
+        assert!(
+            elapsed < Duration::from_millis(250),
+            "reader drain should finish before the synthetic pipe closes"
+        );
     }
 
     #[test]
@@ -692,6 +835,32 @@ mod tests {
             "benchmark exceeded its time limit"
         );
         assert!(started.elapsed() < Duration::from_secs(5));
+    }
+
+    #[test]
+    fn process_reaping_wait_returns_when_child_does_not_exit_within_bound() {
+        let script = if cfg!(windows) {
+            "Start-Sleep -Seconds 30"
+        } else {
+            "sleep 30"
+        };
+        let mut child = test_command(script)
+            .spawn()
+            .expect("synthetic child should start");
+        let started = Instant::now();
+        let result = wait_for_process_exit(&mut child, Duration::from_millis(50));
+        let elapsed = started.elapsed();
+
+        let _ = child.kill();
+        let _ = child.wait();
+        assert_eq!(
+            result.unwrap_err(),
+            "benchmark process did not terminate within the bounded cleanup time"
+        );
+        assert!(
+            elapsed < Duration::from_millis(250),
+            "process reaping wait should finish within its requested bound"
+        );
     }
 
     #[test]
