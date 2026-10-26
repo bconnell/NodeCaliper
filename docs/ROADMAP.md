@@ -20,7 +20,7 @@ These items describe current and planned development; inline status notes identi
 
 ## Controlled inference measurements
 * Implemented candidate: opt-in local `llama-bench` process with bounded arguments/output/time, cancellation, process cleanup, strict JSON parsing and redacted reports.
-* Native Windows gates pass on exact candidate `4c92211`; the Linux gate passes in WSL2. Real-runtime/model acceptance is still required before describing the adapter as release-validated; current tests use synthetic local child processes.
+* Native Windows gates pass on exact candidate `6359589`; the Linux gate passes in WSL2. Real-runtime/model acceptance is still required before describing the adapter as release-validated; current tests use synthetic local child processes.
 * Runtime-specific startup latency, application compatibility and predictor calibration remain unverified.
 * Adapter capacity and AMDGPU driver-wide memory counters are observations only. Runtime-specific GPU allocation, model fit, integrated/discrete classification and inference calibration remain unverified.
 
