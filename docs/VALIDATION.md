@@ -155,6 +155,11 @@ Future backend integrations require permission boundaries, timeout, bounded outp
 - On clean local `main` candidate `92266f6a3c0e0e34c3013735badc876753399830`, `cargo package --locked --offline --no-verify -j 1 --target-dir target/current-source-package-92266f6-20261026` exited 0 and packaged 78 files. The 104,337-byte archive SHA-256 is `57F44365463ECD0CB62CCF908807F36635600E0FB435C2E51379BC258DE318DD`; embedded `.cargo_vcs_info.json` matches the exact candidate. Inspection confirmed all 41 third-party license files and the new CLI regression test are present.
 - `--no-verify` skipped compilation. This is source-archive/content evidence only. Preflight capacity was 654 MiB free physical RAM, 10,180 MiB commit headroom, and 75.76 GiB free disk; packaging used one Cargo job.
 
+## Exact current PowerShell gate attempt — 2026-10-26
+
+- On clean local `main` candidate `216e7cb97cfb27d9de5e12642ccf6d83bb0b4a95`, invoked `scripts/check.ps1` with native Windows PowerShell 5.1.19041.6456. The script exited 1 at its 1 GiB free-physical-RAM preflight with 636 MiB available; commit headroom was 10,263 MiB, C: free space was 75.76 GiB, and no Cargo/rustc process was active. It stopped before Cargo, release build, or executable smoke.
+- The script sets `CARGO_BUILD_JOBS=1` and runs tests with one thread. This attempt establishes the exact candidate's preflight outcome only; it is not a pass for the test, Clippy, build, or smoke stages.
+
 ## GGUF metadata string encoding follow-up — 2026-10-26
 
 - Local commit `d9d2cc4e5e4160efd5d4f264ef3361ebf57004d3` adds fixed-buffer UTF-8 validation for scalar metadata string values and string-array elements. The parser carries at most three incomplete sequence bytes between 8 KiB reads, rejects malformed or truncated encodings, and does not retain or interpret string contents. This matches the [GGUF string definition](https://github.com/ggml-org/ggml/blob/master/docs/gguf.md).
