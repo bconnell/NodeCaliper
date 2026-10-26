@@ -6,6 +6,7 @@ const README: &str = include_str!("../README.md");
 const SECURITY: &str = include_str!("../SECURITY.md");
 const LICENSE: &str = include_str!("../LICENSE");
 const ARCHITECTURE: &str = include_str!("../docs/ARCHITECTURE.md");
+const LINUX_CHECK: &str = include_str!("../scripts/check.sh");
 const WINDOWS_CHECK: &str = include_str!("../scripts/check.ps1");
 
 #[test]
@@ -135,4 +136,37 @@ fn windows_gate_isolates_cargo_artifacts_from_other_source_trees() {
     assert!(WINDOWS_CHECK.contains("$previousTargetDirectory = $env:CARGO_TARGET_DIR"));
     assert!(WINDOWS_CHECK.contains("Remove-Item Env:CARGO_TARGET_DIR"));
     assert!(WINDOWS_CHECK.contains("$env:CARGO_TARGET_DIR = $previousTargetDirectory"));
+}
+
+#[test]
+fn linux_gate_isolates_cargo_artifacts_from_other_source_trees() {
+    let target_root = LINUX_CHECK
+        .find("target_directory=target")
+        .expect("the Linux gate should keep build artifacts under the repository target");
+    let target_guard = LINUX_CHECK
+        .find("if [ -L \"$target_directory\" ] ||")
+        .expect("the Linux gate should reject a symlink at its target root");
+    let gate_target = LINUX_CHECK
+        .find("check_target=\"$target_directory/check\"")
+        .expect("the Linux gate should own an isolated Cargo target directory");
+    let target_override = LINUX_CHECK
+        .find("export CARGO_TARGET_DIR=\"$check_target\"")
+        .expect("the Linux gate should direct Cargo into its isolated target directory");
+    let format_gate = LINUX_CHECK
+        .find("cargo fmt --all -- --check")
+        .expect("the Linux gate should run the repository formatter");
+    let release_executable = LINUX_CHECK
+        .find("bin=\"$check_target/release/nodecaliper\"")
+        .expect("the Linux gate should smoke the executable it built");
+    let fixture_target = LINUX_CHECK
+        .find("target = Path(os.environ[\"CARGO_TARGET_DIR\"])")
+        .expect("the Linux gate should keep generated fixtures in its isolated target");
+
+    assert!(target_root < gate_target);
+    assert!(target_guard < gate_target);
+    assert!(gate_target < target_override);
+    assert!(target_override < format_gate);
+    assert!(format_gate < release_executable);
+    assert!(release_executable < fixture_target);
+    assert!(!LINUX_CHECK.contains("bin=\"./target/release/nodecaliper\""));
 }

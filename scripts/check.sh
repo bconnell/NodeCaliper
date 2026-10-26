@@ -51,6 +51,27 @@ if [ -n "$(git status --porcelain=v1 --untracked-files=all)" ]; then
   echo "Validation requires a clean Git checkout for reproducible proof." >&2
   exit 1
 fi
+
+target_directory=target
+if [ -L "$target_directory" ] ||
+   { [ -e "$target_directory" ] && [ ! -d "$target_directory" ]; }; then
+  echo "Build target must be a non-symlink directory." >&2
+  exit 1
+fi
+if [ ! -d "$target_directory" ]; then
+  mkdir "$target_directory"
+fi
+check_target="$target_directory/check"
+if [ -L "$check_target" ] ||
+   { [ -e "$check_target" ] && [ ! -d "$check_target" ]; }; then
+  echo "Isolated check target must be a non-symlink directory." >&2
+  exit 1
+fi
+if [ ! -d "$check_target" ]; then
+  mkdir "$check_target"
+fi
+export CARGO_TARGET_DIR="$check_target"
+
 revision=$(git rev-parse --verify HEAD)
 if ! command -v cargo >/dev/null 2>&1 || ! command -v rustc >/dev/null 2>&1; then
   echo "Rust/Cargo is required for local validation." >&2
@@ -69,7 +90,7 @@ cargo clippy --all-targets --locked -- -D warnings
 cargo test --all-targets --locked -- --test-threads=1
 cargo build --release --locked
 
-bin="./target/release/nodecaliper"
+bin="$check_target/release/nodecaliper"
 test -x "$bin"
 
 inspect_output=$("$bin" inspect --json)
@@ -90,17 +111,14 @@ if "$bin" model-header --file Cargo.toml --json >/dev/null 2>&1; then
   exit 1
 fi
 
-# Create a bounded GGUF fixture only in Cargo's existing target directory.
-if [ ! -d target ] || [ -L target ]; then
-  echo "Build target must be a non-symlink directory." >&2
-  exit 1
-fi
+# Create a bounded GGUF fixture only in Cargo's isolated check target directory.
 fixture_path=$(python3 - <<'PY'
 from pathlib import Path
 import struct
+import os
 import tempfile
 
-target = Path("target")
+target = Path(os.environ["CARGO_TARGET_DIR"])
 def gguf_string(value):
     encoded = value.encode("ascii")
     return struct.pack("<Q", len(encoded)) + encoded
