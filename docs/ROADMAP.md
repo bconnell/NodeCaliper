@@ -47,3 +47,5 @@ A capability is marked complete only after both implementation and relevant nati
 ## Latest verification — 2026-10-26
 
 - Exact local-main serial Windows checks on `0d7cdd0` passed all targets (90 unit, 12 CLI integration, 3 text-quality), Clippy, formatting, the release build command (target already current), and release CLI claim-boundary smoke under the user's explicit low-memory direction. The native PowerShell 5.1 wrapper on this candidate stopped at its 1 GiB physical-RAM guard (602 MiB available); this is not a full wrapper pass. See [VALIDATION.md](VALIDATION.md) for the exact commands, resource readings, and limits.
+
+- A fresh package from `329da51` passed Cargo source-package verification and local install. It contained 78 files and all 41 license notices; the installed CLI passed version, hardware-report, synthetic-estimate, and malformed-UTF-8 privacy negative controls. No real inference was run. See [VALIDATION.md](VALIDATION.md) for archive identity and proof limits.
