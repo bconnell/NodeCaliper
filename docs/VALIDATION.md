@@ -10,12 +10,19 @@ The Rust integration tests execute the compiled application and verify normal an
 
 To claim a verified release, test the exact resulting source revision on real supported Linux and Windows machines. Inspect resource use on modest systems, not just a fast development workstation. Check real packaged release binaries, document compiler versions, and do not infer cross-platform performance from unit tests or cross-compilation alone.
 
+## Windows GPU inventory candidate — 2026-10-25
+
+- Exact candidate: `c102dfc42bb4b7cfcb9a295159b05e7bfdc5bb9c` (`feat: add bounded GPU inventory`). Environment: Windows 10 Home x64, Windows PowerShell 5.1.19041.6456, rustc 1.96.0 and Cargo 1.96.0.
+- The native PowerShell 5.1 `scripts/check.ps1` gate passed on the clean candidate. Its pre-run snapshot was 1.53 GiB free physical RAM, 10.59 GiB free virtual memory, 10.59 GiB commit headroom and 74.62 GiB free disk. The gate ran formatting, warning-free Clippy, 75 unit tests, 10 CLI integration tests, 3 text-quality tests, release build, positive GGUF metadata/redaction smoke and three negative controls.
+- The release executable is 493,568 bytes. A direct release `inspect --json` run returned one DXGI adapter, AMD Radeon(TM) Vega 6 Graphics. An independent Windows video-controller view matched its name and PCI identity. DXGI and WMI memory values are different source observations and are not treated as equal. This is one host observation, not broad low-end performance evidence or an application classification of integrated versus discrete graphics.
+- Native Linux compilation and device comparison, a user-selected real runtime/model pair, runtime GPU allocation, held-out calibration, and broader low-end hardware measurements remain unverified.
+
 Presently the tests do not prove:
 * real runtime/model compatibility or inference performance; no real pair is executed by the current gate;
 * complete GGUF model validation, tensor integrity, or metadata safety; a bounded metadata prefix scan is not full validation;
 * OS network isolation or behavior of third-party runtimes;
-* GPU recognition and scheduling;
+* GPU scheduling, model fit, runtime allocation, or broad support across drivers and platforms;
 * predictor accuracy;
-* Windows or Linux runtime execution unless a native test result is recorded.
+* native Linux inventory/runtime behavior or inference performance on broader low-end systems.
 
 Future backend integrations require permission boundaries, timeout, bounded output, process-tree ownership, cleanup after interrupted execution, and deliberate resource-pressure and malformed-input tests before any public claims.
