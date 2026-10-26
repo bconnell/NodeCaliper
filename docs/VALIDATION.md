@@ -229,3 +229,9 @@ Future backend integrations require permission boundaries, timeout, bounded outp
 - No selected local inference runtime or GGUF path was supplied; no model inventory was inspected and no real inference was launched. Native Linux execution, representative low-end/shared-GPU fit, held-out calibration, field-informed privacy monitoring, formal repository-wide security scan, signed installer, and broad distribution remain unverified. The security-scan preflight requiring out-of-repository Codex settings was not entered.
 
 - The installed executable's `--help` output includes the documented benchmark path options. An executable negative control using nonexistent synthetic runtime/model paths exited 2 with the fixed `selected runtime cannot be inspected` message, exposed neither path, and launched no runtime.
+
+## Exact-current Windows wrapper preflight — 2026-10-26
+
+- Candidate: `7f093cce6c5820c732c5c093b77a4b1a1680cb7f`. Native Windows PowerShell 5.1.19041.6456 invoked `scripts/check.ps1`; it exited 1 at the physical-RAM preflight with 595.8 MiB free, below the configured 1 GiB minimum.
+- Commit headroom was 9,903.7 MiB and C: free space was 75.3 GiB. The wrapper stopped before Cargo, formatting, Clippy, tests, release build, or executable smoke; this is a blocked preflight, not a gate pass. Its current script still parses with zero PowerShell 5.1 errors and SHA-256 `FCCD52233847524EDF37C52527C88ED877607409BA28D70B23B135C64E2A539D`.
+- The user directed continuing bounded direct checks below the wrapper threshold. No gate threshold was changed; earlier direct source/package evidence remains separately scoped to its exact candidate.
