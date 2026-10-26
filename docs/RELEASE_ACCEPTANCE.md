@@ -8,7 +8,7 @@ Passing a build or source-level test alone is not sufficient.
 
 | Product area | Acceptance evidence |
 | --- | --- |
-| Host hardware | Native Windows/Linux CPU, memory and device inspection compared with an independent OS view; missing values reported as unknown |
+| Host hardware | Native Windows/Linux CPU, memory and GPU adapter inspection compared with an independent OS view; source-qualified memory semantics and missing values reported accurately |
 | Model inspection | Corrupt, truncated, oversized and adversarial GGUF inputs are bounded; unsupported formats receive a truthful result |
 | Resource estimate | Checked arithmetic, declared assumptions, unit precision, pressure tests, abstention from unverifiable compatibility |
 | Inference benchmark | A real supported runtime and model, measured throughput and process memory, plus clearly scoped timing; synthetic process tests do not satisfy runtime acceptance |

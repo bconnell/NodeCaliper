@@ -16,13 +16,13 @@ These items describe current and planned development; inline status notes identi
 * Dedicated OS adapters with real Windows/Linux test evidence
 * Repeatable reports with precise units, explicit uncertainty and provenance
 * Model/runtime-specific memory estimates calibrated against real workloads
-* GPU device and shared-memory assessment for integrated and low-end systems (not implemented)
+* Bounded GPU adapter inventory and source-qualified shared-memory observations implemented in the current candidate; native Windows identity comparison exercised, native Linux validation and broader low-end hardware evidence remain
 
 ## Controlled inference measurements
 * Implemented candidate: opt-in local `llama-bench` process with bounded arguments/output/time, cancellation, process cleanup, strict JSON parsing and redacted reports.
 * Native Windows gates and real-runtime/model acceptance are still required before describing the adapter as release-validated; current tests use synthetic local child processes.
 * Runtime-specific startup latency, application compatibility and predictor calibration remain unverified.
-* No GPU memory measurement is available, including for integrated/shared-memory graphics.
+* Adapter capacity and AMDGPU driver-wide memory counters are observations only. Runtime-specific GPU allocation, model fit, integrated/discrete classification and inference calibration remain unverified.
 
 ## Privacy verification (not yet implemented)
 * Clearly defined adversary and at-risk user requirements before claiming protection

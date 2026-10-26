@@ -72,6 +72,28 @@ $inspect = $inspectText | ConvertFrom-Json
 if ($inspect.schema_version -ne 1 -or $inspect.kind -ne 'hardware_snapshot') {
     throw 'Hardware JSON schema mismatch.'
 }
+$gpuInventory = $inspect.gpu_inventory
+$gpuStatuses = @('complete', 'partial', 'unavailable')
+$gpuProperties = @($gpuInventory.PSObject.Properties.Name)
+$gpuAdapters = @($gpuInventory.adapters)
+if ($null -eq $gpuInventory -or
+    $gpuStatuses -notcontains $gpuInventory.status -or
+    $gpuInventory.source -isnot [string] -or
+    $gpuProperties -notcontains 'adapters' -or
+    $gpuAdapters.Count -gt 16 -or
+    $inspect.claims.model_gpu_fit_verified -ne $false -or
+    $inspect.claims.runtime_gpu_allocation_measured -ne $false) {
+    throw 'GPU inventory schema or unverified-claim mismatch.'
+}
+foreach ($adapter in $gpuAdapters) {
+    if (($null -ne $adapter.name -and
+            ($adapter.name.Length -gt 128 -or $adapter.name -match '[\x00-\x1F\x7F]')) -or
+        $adapter.PSObject.Properties.Name -contains 'adapter_luid' -or
+        $adapter.PSObject.Properties.Name -contains 'pnp_instance_path' -or
+        $adapter.PSObject.Properties.Name -contains 'serial_number') {
+        throw 'GPU adapter name bound or privacy field mismatch.'
+    }
+}
 
 $evaluationText = & $exe evaluate --model-bytes 1048576 --json
 if ($LASTEXITCODE -ne 0) { throw 'Memory evaluation failed.' }

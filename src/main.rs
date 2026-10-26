@@ -6,6 +6,7 @@ mod assessment;
 mod benchmark;
 mod benchmark_process;
 mod cli;
+mod gpu_inventory;
 mod hardware;
 mod model;
 mod model_metadata;
@@ -94,7 +95,7 @@ fn run() -> Result<(), &'static str> {
                 .as_ref()
                 .map(|memory| memory.available_bytes);
             let report = benchmark_process::run(&request, available_memory)?;
-            output::benchmark(&report, json);
+            output::benchmark(&report, &snapshot.gpu_inventory, json);
         }
     }
     Ok(())

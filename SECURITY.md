@@ -2,6 +2,8 @@
 
 NodeCaliper's hardware and model-inspection commands are local and read-only. They do not collect telemetry or contact a remote service. The opt-in benchmark command is different: after the user names a local runtime and GGUF model, it launches that executable with fixed arguments. It does not require elevated privileges.
 
+Hardware inspection uses bounded native GPU inventory. Windows queries DXGI adapter descriptions; Linux resolves DRM device links only under `/sys/devices` and reads fixed sysfs attributes with a 256-byte cap. Enumeration is limited to 16 adapters. Driver names and numeric fields are untrusted; malformed, oversized or inconsistent values are left unknown and may mark the inventory partial. Sanitized adapter names and vendor/device IDs appear in requested local output and can identify the hardware. LUIDs, PnP instance paths and serial numbers are not reported. These fields are not sent anywhere.
+
 With explicit user selection, model-header can read the first 24 bytes of a regular file for header identification. The separate model-summary command traverses up to 1 MiB of the GGUF metadata prefix, scanning up to 128 entries, with checked offsets and bounded string allocation. It reports only selected whitelisted identifiers and numeric fields. Neither command validates full model contents, model weights, or inference safety. Links, devices and special files are rejected before normal file opening.
 
 This is not a blanket guarantee about the host OS, dependencies, files on remote mounts, or inference tools a user may operate separately. The current executable does not implement a third-party privacy audit.

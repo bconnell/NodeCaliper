@@ -11,6 +11,13 @@ permissions. Removing three known Hugging Face token environment variables is a
 limited credential precaution, not a sandbox or an offline/privacy guarantee.
 No network observations are collected or reported.
 
+The local hardware report now includes bounded GPU adapter descriptions and
+vendor/device IDs where the operating system exposes them. These fields can
+identify hardware and are returned only in the requested local output; they are
+not uploaded. Adapter LUIDs, PnP paths, serial numbers, model/runtime paths and
+traffic data are excluded. GPU inventory is separate from any future process-
+scoped network observation and says nothing about runtime network behavior.
+
 ## Who a future feature must serve
 
 Local AI deployments may be useful to journalists, human rights defenders,

@@ -21,6 +21,40 @@ fn inspect_json_uses_a_versioned_and_bounded_schema() {
 }
 
 #[test]
+fn inspect_json_includes_bounded_gpu_inventory_without_private_identifiers() {
+    let result = invoke(&["inspect", "--json"]);
+    assert!(result.status.success());
+    let report: serde_json::Value = serde_json::from_slice(&result.stdout).unwrap();
+    let inventory = report
+        .get("gpu_inventory")
+        .expect("hardware snapshot must include GPU inventory status");
+    assert!(matches!(
+        inventory.get("status").and_then(serde_json::Value::as_str),
+        Some("complete" | "partial" | "unavailable")
+    ));
+    assert!(inventory
+        .get("source")
+        .and_then(serde_json::Value::as_str)
+        .is_some());
+    let adapters = inventory
+        .get("adapters")
+        .and_then(serde_json::Value::as_array)
+        .expect("GPU inventory must contain an adapter array");
+    assert!(adapters.len() <= 16);
+    for adapter in adapters {
+        assert!(adapter.get("adapter_luid").is_none());
+        assert!(adapter.get("pnp_instance_path").is_none());
+        assert!(adapter.get("serial_number").is_none());
+        if let Some(name) = adapter.get("name").and_then(serde_json::Value::as_str) {
+            assert!(name.chars().count() <= 128);
+            assert!(!name.chars().any(char::is_control));
+        }
+    }
+    assert_eq!(report["claims"]["model_gpu_fit_verified"], false);
+    assert_eq!(report["claims"]["runtime_gpu_allocation_measured"], false);
+}
+
+#[test]
 fn evaluate_accepts_explicit_bytes_without_loading_a_model() {
     let result = invoke(&["evaluate", "--model-bytes", "1048576", "--json"]);
     assert!(result.status.success());

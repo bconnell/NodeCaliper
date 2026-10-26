@@ -19,7 +19,8 @@ Usage:
   nodecaliper help
   nodecaliper --version
 
-Inspect reads local OS hardware information; no model is loaded.
+Inspect reads local OS hardware information and bounded GPU inventory; no model is loaded.
+GPU fields are source-qualified observations, not proof of runtime use or model fit.
 Evaluate is a size-based estimate, NOT a verified inference compatibility test.
 Defaults: 512 MiB overhead and 1024 MiB reserved memory.
 cpu-probe is a bounded integer microbenchmark, NOT an AI inference benchmark.

@@ -1077,7 +1077,10 @@ mod tests {
         assert_eq!(report.prompt.avg_ns, 1_000_000);
         assert_eq!(report.generation.avg_ns, 2_000_000);
         assert_eq!(report.model_bytes, 24);
-        let serialized = crate::output::benchmark_json(&report);
+        let serialized = crate::output::benchmark_json(
+            &report,
+            &crate::gpu_inventory::Inventory::unavailable("test_source"),
+        );
         assert!(!serialized.contains("PRIVATE_MODEL_PATH"));
         assert!(!serialized.contains("PRIVATE_CPU_TEXT"));
         assert!(!serialized.contains("PRIVATE_GPU_TEXT"));

@@ -10,6 +10,7 @@ pub struct Snapshot {
     pub architecture: &'static str,
     pub logical_processors: Option<u64>,
     pub memory: Option<Memory>,
+    pub gpu_inventory: crate::gpu_inventory::Inventory,
 }
 
 pub fn capture() -> Snapshot {
@@ -20,6 +21,7 @@ pub fn capture() -> Snapshot {
             .ok()
             .and_then(|cores| u64::try_from(cores.get()).ok()),
         memory: platform_memory(),
+        gpu_inventory: crate::gpu_inventory::capture(),
     }
 }
 

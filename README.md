@@ -4,11 +4,11 @@
 
 NodeCaliper is a native Rust command-line tool for people and organizations evaluating AI workloads on hardware they already own. Its focus is modest computers, observable resource budgets, and practical decision-making without requiring a cloud account.
 
-**Current maturity: early development.** The command set provides hardware inspection, a size-based memory-budget estimate, a bounded CPU integer microbenchmark, read-only GGUF metadata discovery, and an opt-in local `llama-bench` adapter. NodeCaliper does not load models itself; the opt-in adapter passes the selected GGUF file to the explicitly selected runtime, which handles model loading. This repository's validation has used synthetic child processes; it has not run a real runtime/model pair. NodeCaliper does not verify model compatibility, GPU memory use, calibration accuracy, or the runtime's network activity.
+**Current maturity: early development.** The command set provides hardware inspection, a size-based memory-budget estimate, a bounded CPU integer microbenchmark, read-only GGUF metadata discovery, and an opt-in local `llama-bench` adapter. NodeCaliper does not load models itself; the opt-in adapter passes the selected GGUF file to the explicitly selected runtime, which handles model loading. The benchmark validation uses synthetic child processes; a real runtime/model pair has not been run as release evidence. NodeCaliper does not verify model compatibility or model fit, measure the benchmark runtime's GPU allocations, calibrate predictions, or observe runtime network activity.
 
 ## What you can do
 
-* Inspect OS, architecture, logical processor count and available physical memory where supported.
+* Inspect OS, architecture, logical processor count, available physical memory and a bounded GPU adapter inventory where supported.
 * Compare a supplied model file size against a configurable physical-memory budget.
 * Run a short, intentionally bounded integer CPU diagnostic.
 * Recognize a little-endian GGUF v2/v3 file header through a bounded 24-byte read.
@@ -59,11 +59,15 @@ See [validation](docs/VALIDATION.md) for what the gates prove, and the platform 
 
 Linux reads MemTotal and MemAvailable from /proc/meminfo. Windows uses GlobalMemoryStatusEx. Unknown or inaccessible memory data is reported as unavailable, never inferred from installed memory alone. CPU information uses Rust's available_parallelism, which can be restricted by process scheduling limits.
 
+GPU inventory uses DXGI on Windows and bounded DRM sysfs reads on Linux. Windows reports adapter descriptions, vendor/device IDs and DXGI dedicated-video, dedicated-system and shared-system capacities. The shared-system value is the maximum system memory the adapter may consume; it is not free memory. Linux reports DRM adapter IDs and a bounded product name when available. For AMDGPU, it also reports driver-provided VRAM, visible-VRAM and GTT capacity/use counters; other driver values remain unknown. Inventory is capped at 16 adapters, display names at 128 characters and each Linux attribute read at 256 bytes. Missing, inaccessible or malformed fields remain `null`; the inventory status says `complete`, `partial` or `unavailable`.
+
+These observations describe adapters and driver-wide memory accounting. They do not classify an adapter as integrated or discrete, establish what a selected runtime can use, measure memory allocated by that runtime, or show that a model fits. Requested benchmark GPU layers remain a separate setting. Inventory is collected locally for the requested report; adapter names and vendor/device IDs can identify hardware, but NodeCaliper does not transmit them. It omits adapter LUIDs, PnP paths and serial numbers.
+
 The core is written to compile on supported Rust targets, but OS-specific release support must be demonstrated by actual native builds and runtime tests before release claims.
 
 ## Project direction
 
-NodeCaliper is intended to become a practical, independently verifiable local AI capability assessment toolkit. Remaining work includes real runtime/model acceptance, low-end and integrated-GPU assessment, repeatable measurements on representative systems, and uncertainty-aware predictions calibrated against held-out hardware.
+NodeCaliper is intended to become a practical, independently verifiable local AI capability assessment toolkit. The bounded GPU inventory is implemented and has been exercised on native Windows; native Linux validation and low-end systems evidence remain. Other remaining work includes real runtime/model acceptance, repeatable measurements on representative systems, and uncertainty-aware predictions calibrated against held-out hardware.
 
 See [model format support](docs/MODEL_FORMATS.md), [release acceptance](docs/RELEASE_ACCEPTANCE.md), [roadmap](docs/ROADMAP.md), [architecture](docs/ARCHITECTURE.md), [privacy verification design](docs/PRIVACY_VERIFICATION.md), [security](SECURITY.md), and [contributing](CONTRIBUTING.md).
 

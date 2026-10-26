@@ -2,6 +2,7 @@
 
 use crate::assessment::Evaluation;
 use crate::benchmark::{CaseMetrics, ResultReport};
+use crate::gpu_inventory::Inventory;
 use crate::hardware::Snapshot;
 use crate::model::ModelHeader;
 use crate::model_metadata::Summary;
@@ -22,14 +23,16 @@ pub fn inspect_json(snapshot: &Snapshot) -> String {
         ("windows", true) => "windows_global_memory_status",
         _ => "unavailable",
     };
+    let gpu_inventory = snapshot.gpu_inventory.to_json().to_string();
     format!(
-        r#"{{"schema_version":1,"kind":"hardware_snapshot","os":"{}","architecture":"{}","logical_processors":{},"memory_total_bytes":{},"memory_available_bytes":{},"memory_source":"{}"}}"#,
+        r#"{{"schema_version":1,"kind":"hardware_snapshot","os":"{}","architecture":"{}","logical_processors":{},"memory_total_bytes":{},"memory_available_bytes":{},"memory_source":"{}","gpu_inventory":{},"claims":{{"model_gpu_fit_verified":false,"runtime_gpu_allocation_measured":false}}}}"#,
         snapshot.os,
         snapshot.architecture,
         optional_number(snapshot.logical_processors),
         optional_number(memory_total),
         optional_number(memory_available),
-        source
+        source,
+        gpu_inventory
     )
 }
 
@@ -53,6 +56,39 @@ pub fn inspect(snapshot: &Snapshot, json: bool) {
             );
         }
         None => println!("Physical memory information: unavailable"),
+    }
+    print_gpu_inventory(&snapshot.gpu_inventory);
+    println!("Model GPU fit verified: no; runtime GPU allocation measured: no");
+}
+
+fn print_gpu_inventory(inventory: &Inventory) {
+    println!(
+        "GPU inventory: {} via {} ({} adapter(s))",
+        inventory.status.as_str(),
+        inventory.source,
+        inventory.adapters.len()
+    );
+    for (index, adapter) in inventory.adapters.iter().enumerate() {
+        println!(
+            "GPU adapter {}: {} (vendor {}, device {})",
+            index + 1,
+            adapter.name.as_deref().unwrap_or("unknown"),
+            adapter
+                .vendor_id
+                .map_or_else(|| "unknown".to_owned(), |value| format!("0x{value:04x}")),
+            adapter
+                .device_id
+                .map_or_else(|| "unknown".to_owned(), |value| format!("0x{value:04x}"))
+        );
+        for observation in &adapter.memory_observations {
+            println!(
+                "  {}: {} bytes ({}, {})",
+                observation.kind,
+                optional_number(observation.bytes),
+                observation.source,
+                observation.scope
+            );
+        }
     }
 }
 
@@ -183,7 +219,7 @@ fn benchmark_case_json(value: &CaseMetrics) -> serde_json::Value {
     })
 }
 
-pub fn benchmark_json(value: &ResultReport) -> String {
+pub fn benchmark_json(value: &ResultReport, inventory: &Inventory) -> String {
     serde_json::json!({
         "schema_version": 1,
         "kind": "controlled_local_inference_benchmark",
@@ -217,8 +253,11 @@ pub fn benchmark_json(value: &ResultReport) -> String {
             "source": value.working_set_source,
             "gpu_allocations_included": false,
         },
+        "gpu_inventory": inventory.to_json(),
         "claims": {
             "model_compatibility_verified": false,
+            "model_gpu_fit_verified": false,
+            "runtime_gpu_allocation_measured": false,
             "calibration_performed": false,
             "privacy_monitoring_performed": false,
             "user_prompt_text_supplied": false,
@@ -227,9 +266,9 @@ pub fn benchmark_json(value: &ResultReport) -> String {
     .to_string()
 }
 
-pub fn benchmark(value: &ResultReport, json: bool) {
+pub fn benchmark(value: &ResultReport, inventory: &Inventory, json: bool) {
     if json {
-        println!("{}", benchmark_json(value));
+        println!("{}", benchmark_json(value, inventory));
         return;
     }
     println!("NodeCaliper controlled local inference benchmark");
@@ -242,6 +281,7 @@ pub fn benchmark(value: &ResultReport, json: bool) {
         "Threads: {}; requested GPU layers: {}",
         value.threads, value.requested_gpu_layers
     );
+    print_gpu_inventory(inventory);
     println!(
         "Runtime build: {} ({})",
         value.runtime_build_commit, value.runtime_build_number
@@ -320,10 +360,11 @@ mod tests {
             architecture: "x86_64",
             logical_processors: Some(2),
             memory: None,
+            gpu_inventory: Inventory::unavailable("test_source"),
         };
         assert_eq!(
             inspect_json(&snapshot),
-            r#"{"schema_version":1,"kind":"hardware_snapshot","os":"linux","architecture":"x86_64","logical_processors":2,"memory_total_bytes":null,"memory_available_bytes":null,"memory_source":"unavailable"}"#
+            r#"{"schema_version":1,"kind":"hardware_snapshot","os":"linux","architecture":"x86_64","logical_processors":2,"memory_total_bytes":null,"memory_available_bytes":null,"memory_source":"unavailable","gpu_inventory":{"adapters":[],"source":"test_source","status":"unavailable"},"claims":{"model_gpu_fit_verified":false,"runtime_gpu_allocation_measured":false}}"#
         );
     }
 
@@ -337,6 +378,7 @@ mod tests {
                 total_bytes: 4096,
                 available_bytes: 2048,
             }),
+            gpu_inventory: Inventory::unavailable("test_source"),
         };
         assert!(inspect_json(&snapshot).contains(r#""memory_available_bytes":2048"#));
     }
@@ -385,7 +427,7 @@ mod tests {
 
     #[test]
     fn benchmark_json_is_versioned_and_excludes_paths_and_runtime_strings() {
-        let report = benchmark_json(&benchmark_report());
+        let report = benchmark_json(&benchmark_report(), &Inventory::unavailable("test_source"));
         assert!(report.contains(r#""kind":"controlled_local_inference_benchmark""#));
         assert!(report.contains(r#""model_compatibility_verified":false"#));
         assert!(report.contains(r#""calibration_performed":false"#));

@@ -13,6 +13,9 @@ fn public_copy_reports_real_maturity_and_limits() {
         "Current maturity: early development.",
         "does not load models",
         "does not verify model compatibility",
+        "shared-system value is the maximum system memory the adapter may consume",
+        "do not classify an adapter as integrated or discrete",
+        "native Linux validation",
         "not a promise that the model will run",
     ] {
         assert!(
@@ -21,6 +24,8 @@ fn public_copy_reports_real_maturity_and_limits() {
         );
     }
     assert!(SECURITY.contains("not implement a third-party privacy audit"));
+    assert!(SECURITY.contains("256-byte cap"));
+    assert!(SECURITY.contains("PnP instance paths and serial numbers are not reported"));
     assert!(ARCHITECTURE.contains("not identical to actual runtime memory use"));
     assert!(README.contains("privacy verification design"));
     assert!(README.contains("model-summary"));
