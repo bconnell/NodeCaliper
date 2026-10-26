@@ -20,7 +20,7 @@ These items describe current and planned development; inline status notes identi
 
 ## Controlled inference measurements
 * Implemented candidate: opt-in local `llama-bench` process with bounded arguments/output/time, cancellation, process cleanup, strict JSON parsing and redacted reports.
-* The full native Windows wrapper passed on exact clean documentation candidate `1e1d4863b50cf503fcf2bfeabdf0dd0fef960bb1`; see [VALIDATION.md](VALIDATION.md) for exact results. The WSL2 wrapper's last recorded pass remains on code candidate `84ab9aa`. Real runtime/model acceptance is still required before calling the inference path validated; current process tests use synthetic local child processes. Native Linux host validation remains open.
+* The full native Windows wrapper passed on exact clean documentation candidate `c24421c3e15ed90409358ee509e70b64c041e720`; see [VALIDATION.md](VALIDATION.md) for exact results. The WSL2 wrapper's last recorded pass remains on code candidate `84ab9aa`. Real runtime/model acceptance is still required before calling the inference path validated; current process tests use synthetic local child processes. Native Linux host validation remains open.
 * Runtime-specific startup latency, application compatibility and predictor calibration remain unverified.
 * Adapter capacity and AMDGPU driver-wide memory counters are observations only. Runtime-specific GPU allocation, model fit, integrated/discrete classification and inference calibration remain unverified.
 
