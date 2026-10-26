@@ -12,7 +12,7 @@ These items describe current and planned development; inline status notes identi
 * Local source, test and release-build checks
 
 ## Measured capability assessment
-* Bounded GGUF metadata and tensor-table structural validation is implemented on the current local candidate; strict compatibility checking, other model formats and independently measured memory forecasting remain unimplemented
+* Bounded GGUF metadata and tensor-table structural validation, including fixed-buffer UTF-8 validation of metadata string values, is implemented on local candidate `d9d2cc4`; strict compatibility checking, other model formats and independently measured memory forecasting remain unimplemented
 * Dedicated OS adapters with Windows-native and WSL2 Linux test evidence; a native Linux host remains required
 * Repeatable reports with precise units, explicit uncertainty and provenance
 * Model/runtime-specific memory estimates calibrated against real workloads
@@ -21,6 +21,7 @@ These items describe current and planned development; inline status notes identi
 ## Controlled inference measurements
 * Implemented candidate: opt-in local `llama-bench` process with bounded arguments/output/time, cancellation, process cleanup, strict JSON parsing and redacted reports.
 * The most recent full native Windows wrapper pass is recorded on exact code candidate `948ecadaa2e1e63005474a19c1c3f206acbab37b`: 86 unit tests, 11 CLI integration tests, 3 text-quality tests, formatting, Clippy with warnings denied, release build, synthetic GGUF structure/redaction smoke, and four negative controls. A compiled source package was verified and installed from its extracted archive on exact candidate `610854a42d40e70d77a7290b5e899bc805de43cb`; this is not a signed installer or broad distribution claim. See [VALIDATION.md](VALIDATION.md) for exact results. The WSL2 wrapper's last full pass remains on older candidate `84ab9aa0cbebbcaf211b92e347e96449b2907a3c`; at `948ecad` the WSL2 evidence is Bash syntax only. Real runtime/model acceptance is still required before calling the inference path validated; current process tests use synthetic local child processes. Native Linux host validation remains open.
+* The later UTF-8 metadata-string follow-up on local candidate `d9d2cc4` passed direct serial all-target tests, formatting, Clippy, release build, and synthetic executable smoke checks. `scripts/check.ps1` was not rerun on this candidate because free physical RAM remained below its 1 GiB preflight; see [VALIDATION.md](VALIDATION.md).
 * Runtime-specific startup latency, application compatibility and predictor calibration remain unverified.
 * Adapter capacity and AMDGPU driver-wide memory counters are observations only. Runtime-specific GPU allocation, model fit, integrated/discrete classification and inference calibration remain unverified.
 
