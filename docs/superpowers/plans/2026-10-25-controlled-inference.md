@@ -87,7 +87,7 @@
 - [x] Bound pipe-reader joins to one second and return a fixed error when inherited handles remain open; add a synthetic blocked-reader regression and document that detached Unix descendants can escape process-group cleanup.
 - [x] Bound direct-child termination polling to one second, report cleanup failure with a fixed message, and add a synthetic live-child timeout regression.
 - [x] Reset cancellation before registering the Ctrl-C handler so a cancellation arriving during setup is retained; add a regression for the registration race.
-- [x] Re-run all targets serially and Clippy after the pipe-drain and cancellation fixes; the focused regressions, 63 unit tests, 9 CLI integration tests, 3 text-quality tests, and Clippy passed on the current Windows checkout.
+- [x] Re-run all targets serially and Clippy after the pipe-drain and cancellation fixes; the focused regressions, 64 unit tests, 9 CLI integration tests, 3 text-quality tests (76 total), formatting, and Clippy passed on the Windows checkout. This source content was committed as `580350601bc261bfeca7e32d35bc1dee92f9c4a2`.
 
 ### Task 4: User contract and release gate
 
@@ -101,6 +101,9 @@
 - [x] Confirm both local scripts run the all-target test suite serially with one Cargo build job; tests use only synthetic child processes and do not invoke an installed model runtime.
 - [x] Run `scripts/check.ps1` under Windows PowerShell 5.1 on clean candidate `00e8abe73c1eda22f7d3e17c14a0e0c5530f37a`; formatting, Clippy, 72 tests, release build, positive smoke, and three negative controls passed.
 - [x] On the Windows launch-order fix candidate, run formatting, Clippy with warnings denied, all-target tests serially, a locked release build, and the release executable smoke under Windows PowerShell 5.1. The smoke covered inspect/evaluate/CPU probe, GGUF summary redaction, and three negative controls.
-- [ ] Run the complete `scripts/check.ps1` gate on the exact committed launch-order fix candidate when its 1 GiB physical-memory preflight is met. A fresh 0.97 GiB reading blocked the wrapper before Cargo; the direct bounded gates above passed.
+- [ ] Run the complete `scripts/check.ps1` gate on the exact committed candidate when its 1 GiB physical-memory preflight is met. On `580350601bc261bfeca7e32d35bc1dee92f9c4a2`, native PowerShell 5.1 stopped before Cargo at 0.53 GiB free physical RAM; commit headroom was 8.30 GiB and C: free space was 74.66 GiB. Direct formatting, Clippy, all-target tests, release build, and smoke checks passed against the same production source content.
 - [ ] Run the native Linux gate when a native Linux toolchain is available. WSL relay checks are not native Linux evidence.
-- [ ] Complete security-diff coverage for the feature and Windows launch-order follow-up, obtain a fresh final branch review, integrate the coherent validated slice into `main`, and retire only proven merged refs.
+- [x] Complete the historical security diff scan from `4e8c02e` through `4bbeb332`; it reported four low-severity process-control findings on that historical candidate. The bounded cleanup, suspended Windows launch, and cancellation-order corrections were directly tested and are present in `5803506`.
+- [x] Independently review the exact corrective range `4bbeb332..5803506` across all seven changed files; no additional actionable issue was identified. The independent architecture review also found no actionable issue.
+- [ ] Finish the follow-up workbench security scan `1a7a9d2f-1d9b-4f1c-81fb-d7c9347956ed`. The review-item list returned “requested artifact is unavailable,” and the current tool surface has no inventory-preparation operation; the scan remains partial and is not reported as complete.
+- [x] Fast-forward the validated slice into local `main` at `580350601bc261bfeca7e32d35bc1dee92f9c4a2`, verify it is an ancestor, and delete the merged local feature branch. `origin/main` remains at `4e8c02e`; no remote update was made.
