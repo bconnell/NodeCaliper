@@ -18,11 +18,36 @@ try {
     if ($null -eq $memory.FreeVirtualMemory -or $memory.FreeVirtualMemory -lt 1048576) {
         throw 'At least 1 GiB of available virtual memory is required.'
     }
+    $commit = Get-CimInstance -ClassName Win32_PerfFormattedData_PerfOS_Memory -ErrorAction Stop
+    if ($null -eq $commit.CommitLimit -or $null -eq $commit.CommittedBytes -or
+        $commit.CommitLimit -lt $commit.CommittedBytes -or
+        ($commit.CommitLimit - $commit.CommittedBytes) -lt 1GB) {
+        throw 'At least 1 GiB of verified memory commit headroom is required.'
+    }
     $env:CARGO_BUILD_JOBS = '1'
 
-if (-not (Get-Command cargo -ErrorAction SilentlyContinue)) {
-    throw 'Rust and Cargo must be installed to run the local gates.'
-}
+    # Attribute passing gates only to the exact committed source.
+    if (-not (Get-Command git -ErrorAction SilentlyContinue)) {
+        throw 'Git is required to identify the source revision.'
+    }
+    $dirty = @(& git status --porcelain=v1 --untracked-files=all)
+    if ($LASTEXITCODE -ne 0 -or $dirty.Count -ne 0) {
+        throw 'Validation requires a clean Git checkout.'
+    }
+    $revision = (& git rev-parse --verify HEAD).Trim()
+    if ($LASTEXITCODE -ne 0 -or $revision.Length -ne 40 -or
+        $revision -match '[^0-9a-f]') {
+        throw 'Cannot verify the exact Git revision.'
+    }
+    if (-not (Get-Command rustc -ErrorAction SilentlyContinue) -or
+        -not (Get-Command cargo -ErrorAction SilentlyContinue)) {
+        throw 'Rust and Cargo are required for native validation.'
+    }
+    Write-Output "NodeCaliper source revision: $revision"
+    & rustc --version
+    if ($LASTEXITCODE -ne 0) { throw 'rustc identification failed.' }
+    & cargo --version
+    if ($LASTEXITCODE -ne 0) { throw 'Cargo identification failed.' }
 
 & cargo fmt --all -- --check
 if ($LASTEXITCODE -ne 0) { throw 'cargo fmt failed.' }
@@ -60,6 +85,82 @@ if ($LASTEXITCODE -ne 0) { throw 'CPU probe failed.' }
 $probe = $probeText | ConvertFrom-Json
 if ($probe.kind -ne 'cpu_integer_probe' -or $probe.inference_benchmark -ne $false) {
     throw 'CPU probe JSON schema mismatch.'
+}
+
+# Validate the actual release executable using a test-owned GGUF metadata fixture.
+# Never create files outside Cargo's existing target directory.
+$targetDirectory = Join-Path $repoRoot 'target'
+$targetInfo = Get-Item -LiteralPath $targetDirectory -ErrorAction Stop
+if (-not $targetInfo.PSIsContainer -or
+    ($targetInfo.Attributes -band [IO.FileAttributes]::ReparsePoint) -ne 0) {
+    throw 'Build target must be a non-reparse directory.'
+}
+
+$fixturePath = Join-Path $targetDirectory (
+    'nodecaliper-smoke-' + [guid]::NewGuid().ToString('N') + '.gguf'
+)
+$fixtureCreated = $false
+try {
+    $stream = [System.IO.File]::Open(
+        $fixturePath,
+        [System.IO.FileMode]::CreateNew,
+        [System.IO.FileAccess]::Write,
+        [System.IO.FileShare]::None
+    )
+    $fixtureCreated = $true
+    try {
+        $writer = New-Object System.IO.BinaryWriter($stream)
+        try {
+            if (-not [System.BitConverter]::IsLittleEndian) {
+                throw 'This GGUF synthetic fixture requires a little-endian host.'
+            }
+
+            $writer.Write([System.Text.Encoding]::ASCII.GetBytes('GGUF'))
+            $writer.Write([uint32]3)
+            $writer.Write([uint64]1)
+            $writer.Write([uint64]2)
+
+            $entries = @(
+                [pscustomobject]@{ Key = 'general.name'; Value = 'not-for-public-report' }
+                [pscustomobject]@{ Key = 'general.architecture'; Value = 'llama' }
+            )
+            foreach ($entry in $entries) {
+                $key = [System.Text.Encoding]::ASCII.GetBytes($entry.Key)
+                $val = [System.Text.Encoding]::ASCII.GetBytes($entry.Value)
+                $writer.Write([uint64]$key.Length)
+                $writer.Write($key)
+                $writer.Write([uint32]8)
+                $writer.Write([uint64]$val.Length)
+                $writer.Write($val)
+            }
+        }
+        finally {
+            $writer.Dispose()
+        }
+    }
+    finally {
+        $stream.Dispose()
+    }
+
+    $summaryText = & $exe model-summary --file $fixturePath --json
+    if ($LASTEXITCODE -ne 0) { throw 'Model summary smoke execution failed.' }
+    $summary = $summaryText | ConvertFrom-Json
+    if ($summary.schema_version -ne 1 -or
+        $summary.kind -ne 'model_metadata_summary' -or
+        $summary.architecture -ne 'llama' -or
+        $summary.metadata_entries_declared -ne 2 -or
+        $summary.metadata_entries_scanned -ne 2 -or
+        $summary.metadata_scan_complete -ne $true -or
+        $summary.contents_validated -ne $false -or
+        $summaryText -match 'not-for-public-report') {
+        throw 'Model summary JSON schema, scope or redaction mismatch.'
+    }
+    Write-Output 'Positive test passed: GGUF metadata summary and private-text redaction'
+}
+finally {
+    if ($fixtureCreated) {
+        Remove-Item -LiteralPath $fixturePath -Force -ErrorAction Stop
+    }
 }
 
 # PowerShell 5.1 may report expected native stderr as a terminating error.
@@ -115,6 +216,8 @@ function Assert-NativeRejection {
 
 Assert-NativeRejection -Arguments 'model-header --file Cargo.toml --json' `
     -ExpectedError 'unsupported model header' -Case 'invalid GGUF header'
+Assert-NativeRejection -Arguments 'model-summary --file Cargo.toml --json' `
+    -ExpectedError 'unsupported model header' -Case 'invalid model metadata source'
 Assert-NativeRejection -Arguments 'cpu-probe --iterations 5000001' `
     -ExpectedError 'iterations must be between 1 and 5000000' -Case 'excessive CPU iterations'
 

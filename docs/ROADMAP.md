@@ -8,10 +8,11 @@ These items describe planned development, not completed features.
 * Overflow-safe physical-memory budget estimation
 * Bounded CPU diagnostic and versioned JSON
 * Read-only GGUF v2/v3 header identification with explicitly unvalidated contents
+* Bounded, partial-aware architecture and file-type metadata discovery
 * Local source, test and release-build checks
 
 ## Measured capability assessment
-* Bounded, schema-aware metadata parsing for selected model formats (not merely header recognition)
+* Expanded, schema-aware GGUF and other model metadata parsing, full tensor table validation, strict compatibility checking and independently measured memory forecasting (not yet implemented)
 * Dedicated OS adapters with real Windows/Linux test evidence
 * Repeatable reports with precise units, explicit uncertainty and provenance
 * Model/runtime-specific memory estimates calibrated against real workloads

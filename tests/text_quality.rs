@@ -23,6 +23,8 @@ fn public_copy_reports_real_maturity_and_limits() {
     assert!(SECURITY.contains("not implement a third-party privacy audit"));
     assert!(ARCHITECTURE.contains("not identical to actual runtime memory use"));
     assert!(README.contains("privacy verification design"));
+    assert!(README.contains("model-summary"));
+    assert!(README.contains("incomplete status"));
     assert!(README.contains("contents") || README.contains("metadata"));
 }
 
@@ -37,6 +39,10 @@ fn license_and_source_headers_are_consistent() {
         ("src/probe.rs", include_str!("../src/probe.rs")),
         ("src/output.rs", include_str!("../src/output.rs")),
         ("src/model.rs", include_str!("../src/model.rs")),
+        (
+            "src/model_metadata.rs",
+            include_str!("../src/model_metadata.rs"),
+        ),
         (
             "tests/cli_integration.rs",
             include_str!("cli_integration.rs"),
@@ -58,6 +64,8 @@ fn public_document_links_have_local_targets() {
         "CONTRIBUTING.md",
         "docs/ARCHITECTURE.md",
         "docs/ROADMAP.md",
+        "docs/MODEL_FORMATS.md",
+        "docs/RELEASE_ACCEPTANCE.md",
         "docs/VALIDATION.md",
         "docs/PRIVACY_VERIFICATION.md",
         "scripts/check.sh",

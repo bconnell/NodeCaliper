@@ -1,0 +1,54 @@
+# Release acceptance
+
+NodeCaliper is a locally operated, resource-aware model assessment tool.
+A release claim requires proof of the actual supported executable behavior.
+Passing a build or source-level test alone is not sufficient.
+
+## MVP product contract
+
+| Product area | Acceptance evidence |
+| --- | --- |
+| Host hardware | Native Windows/Linux CPU, memory and device inspection compared with an independent OS view; missing values reported as unknown |
+| Model inspection | Corrupt, truncated, oversized and adversarial GGUF inputs are bounded; unsupported formats receive a truthful result |
+| Resource estimate | Checked arithmetic, declared assumptions, unit precision, pressure tests, abstention from unverifiable compatibility |
+| Inference benchmark | A real supported runtime and model, measured startup, tokens per second, peak memory and latency; never synthesized performance |
+| Permissions | Opt-in owned-process launch, no unexpected downloads, child cleanup on timeout, no unrelated system or file changes |
+| Output | Versioned parseable JSON, private-path redaction, precise provenance and explicit observation/estimate distinction |
+| Minimum hardware | Evidence from systems with constrained RAM, shared graphics memory and limited storage; one heavyweight worker maximum |
+| Security | Tested input and resource bounds, dependency and licensing review, negative controls, failure recovery and honest limits |
+| User experience | Help and error messages correspond to real behavior; commands usable without privileged configuration |
+| Distribution | Native release binaries, launch smoke tests, license notices, reproducible build instructions and verified documentation |
+
+## Windows and Linux local release gates
+
+1. Record the exact source revision, OS, CPU architecture and compiler version.
+2. Check disk space, available physical memory and memory commit headroom before heavy work.
+3. Run formatting, warning-free Clippy, unit tests, integration tests and real executable smoke tests.
+4. Validate malformed inputs, arithmetic extremes, cancellation, clean error messages and fixture cleanup.
+5. Measure binary size, runtime memory and elapsed work on representative modest hardware.
+6. Verify README, command help, sample JSON, license, supported-platform matrix and test assertions.
+7. If a source, manifest, script, configuration or validation contract changes, rerun affected proof.
+
+GitHub Actions are additive when available; they do not replace native
+Windows and Linux release testing. The scripts in `scripts/` are the
+authoritative local entry points until their behavior is superseded
+by equally strong reviewed tooling.
+
+## Later privacy verification
+
+The optional security-assessment subsystem requires its own threat model,
+consent boundary, platform coverage and independent negative controls.
+It must never imply that observing no network traffic proves that an
+external runtime or complete computer is safe. Restricted observation
+must be reported as unverified, and child-process resources must be
+reclaimed after interrupts and failures.
+
+## Release classification
+
+- **Developed:** code exists, but supported native evidence is incomplete.
+- **Validated:** an exact candidate passes its applicable executable and adversarial gates.
+- **Shippable:** native packages and documented platform/runtime behavior are verified.
+- **Complete:** MVP capabilities and all applicable release acceptance criteria above are satisfied.
+
+An unfinished feature remains documented as such. No screenshot, check mark
+or repository badge should imply broader support than the measured evidence.

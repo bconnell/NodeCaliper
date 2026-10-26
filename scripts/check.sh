@@ -13,22 +13,52 @@ if [ "$free_kib" -lt 1048576 ]; then
   echo "At least 1 GiB of free disk space is required for validation." >&2
   exit 1
 fi
-if [ -r /proc/meminfo ]; then
-  available_kib=$(awk '/^MemAvailable:/ {print $2}' /proc/meminfo)
-  case "$available_kib" in
-    ''|*[!0-9]*) echo "Cannot verify available memory." >&2; exit 1 ;;
-  esac
-  if [ "$available_kib" -lt 1048576 ]; then
-    echo "At least 1 GiB of available memory is required for validation." >&2
-    exit 1
-  fi
+if [ ! -r /proc/meminfo ]; then
+  echo "Cannot verify available memory and commit headroom." >&2
+  exit 1
 fi
+memory_values=$(awk '
+  /^MemAvailable:/ { available = $2 }
+  /^CommitLimit:/ { commit_limit = $2 }
+  /^Committed_AS:/ { committed = $2 }
+  END {
+    if (available == "" || commit_limit == "" || committed == "") {
+      print "Cannot verify available memory and commit headroom." > "/dev/stderr"
+      exit 1
+    }
+    if (available < 1048576 || commit_limit < committed ||
+        commit_limit - committed < 1048576) {
+      print "At least 1 GiB of available memory and commit headroom is required." > "/dev/stderr"
+      exit 1
+    }
+    printf "%s %s %s\n", available, commit_limit, committed
+  }
+' /proc/meminfo) || exit 1
+set -- $memory_values
+available_kib=$1
+commit_limit_kib=$2
+committed_kib=$3
+printf 'Memory preflight (KiB): available=%s commit_limit=%s committed=%s headroom=%s\n' \
+  "$available_kib" "$commit_limit_kib" "$committed_kib" \
+  "$((commit_limit_kib - committed_kib))"
 export CARGO_BUILD_JOBS=1
 
-if ! command -v cargo >/dev/null 2>&1; then
+if ! command -v git >/dev/null 2>&1; then
+  echo "Git is required to identify the exact tested revision." >&2
+  exit 1
+fi
+if [ -n "$(git status --porcelain=v1 --untracked-files=all)" ]; then
+  echo "Validation requires a clean Git checkout for reproducible proof." >&2
+  exit 1
+fi
+revision=$(git rev-parse --verify HEAD)
+if ! command -v cargo >/dev/null 2>&1 || ! command -v rustc >/dev/null 2>&1; then
   echo "Rust/Cargo is required for local validation." >&2
   exit 1
 fi
+printf 'NodeCaliper source revision: %s\n' "$revision"
+rustc --version
+cargo --version
 
 cargo fmt --all -- --check
 cargo clippy --all-targets --locked -- -D warnings
@@ -55,6 +85,11 @@ fi
 
 if "$bin" model-header --file Cargo.toml --json >/dev/null 2>&1; then
   echo "Expected unsupported model header rejection." >&2
+  exit 1
+fi
+
+if "$bin" model-summary --file Cargo.toml --json >/dev/null 2>&1; then
+  echo "Expected unsupported metadata source rejection." >&2
   exit 1
 fi
 
