@@ -368,6 +368,82 @@ fn model_validate_checks_tensor_structure_without_reading_payload_or_leaking_nam
 }
 
 #[test]
+fn model_validate_rejects_invalid_utf8_metadata_without_leaking_values_or_paths() {
+    use std::fs::{self, OpenOptions};
+    use std::io::Write;
+    use std::path::PathBuf;
+    use std::time::{SystemTime, UNIX_EPOCH};
+
+    let timestamp = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .expect("system clock must be valid")
+        .as_nanos();
+    let target = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("target");
+    fs::create_dir_all(&target).expect("test-owned target directory is writable");
+
+    struct OwnedFixture(PathBuf);
+    impl Drop for OwnedFixture {
+        fn drop(&mut self) {
+            let _ = fs::remove_file(&self.0);
+        }
+    }
+
+    fn append_string(data: &mut Vec<u8>, value: &str) {
+        data.extend_from_slice(&(value.len() as u64).to_le_bytes());
+        data.extend_from_slice(value.as_bytes());
+    }
+
+    for (case, is_array, value) in [
+        ("scalar", false, &b"private-scalar-\xff"[..]),
+        ("array", true, &b"private-array-\xc0\xaf"[..]),
+    ] {
+        let path = target.join(format!(
+            "validate-invalid-utf8-{case}-{}-{timestamp}.gguf",
+            std::process::id()
+        ));
+        let cleanup = OwnedFixture(path.clone());
+
+        let mut fixture = b"GGUF".to_vec();
+        fixture.extend_from_slice(&3u32.to_le_bytes());
+        fixture.extend_from_slice(&0u64.to_le_bytes()); // no tensors
+        fixture.extend_from_slice(&1u64.to_le_bytes()); // one metadata entry
+        append_string(&mut fixture, "example.value");
+        if is_array {
+            fixture.extend_from_slice(&9u32.to_le_bytes()); // array
+            fixture.extend_from_slice(&8u32.to_le_bytes()); // string elements
+            fixture.extend_from_slice(&1u64.to_le_bytes()); // one element
+        } else {
+            fixture.extend_from_slice(&8u32.to_le_bytes()); // string
+        }
+        fixture.extend_from_slice(&(value.len() as u64).to_le_bytes());
+        fixture.extend_from_slice(value);
+        fixture.resize(fixture.len().div_ceil(32) * 32, 0);
+
+        let mut file = OpenOptions::new()
+            .create_new(true)
+            .write(true)
+            .open(&path)
+            .expect("fixture must be unique");
+        file.write_all(&fixture).expect("fixture write");
+        drop(file);
+
+        let path_string = path.to_str().expect("fixture path is Unicode");
+        let result = invoke(&["model-validate", "--file", path_string, "--json"]);
+        assert_eq!(result.status.code(), Some(2));
+        let diagnostics = format!(
+            "{}{}",
+            String::from_utf8_lossy(&result.stdout),
+            String::from_utf8_lossy(&result.stderr)
+        );
+        assert!(diagnostics.contains("invalid GGUF metadata within validation limits"));
+        assert!(!diagnostics.contains(path_string));
+        assert!(!diagnostics.contains("private-scalar"));
+        assert!(!diagnostics.contains("private-array"));
+        drop(cleanup);
+    }
+}
+
+#[test]
 fn benchmark_failure_redacts_selected_paths_without_launching_a_model_runtime() {
     use std::fs::{self, OpenOptions};
     use std::io::Write;
