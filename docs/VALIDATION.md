@@ -167,6 +167,10 @@ Future backend integrations require permission boundaries, timeout, bounded outp
 - The installed executable rejected malformed UTF-8 scalar and string-array values with exit code 2 and the generic bounded diagnostic; neither selected fixture path nor private value appeared in diagnostics. Both synthetic fixtures were removed from `target`. This is a local source-package install and smoke, not a signed installer or broad distribution.
 - Package verification preflight was 510 MiB free physical RAM, 10,249 MiB commit headroom, and 75.76 GiB free disk. Package verification and installation each used one Cargo job; no model or inference runtime was launched.
 
+## Current native Linux toolchain availability — 2026-10-26
+
+- `rustup target list --installed` on the current Windows host reports only `x86_64-pc-windows-msvc`. WSL reports installed distributions but none running. No Linux target or native Linux host test was available in this check; no Linux result is inferred from Windows tests or earlier WSL syntax checks.
+
 ## GGUF metadata string encoding follow-up — 2026-10-26
 
 - Local commit `d9d2cc4e5e4160efd5d4f264ef3361ebf57004d3` adds fixed-buffer UTF-8 validation for scalar metadata string values and string-array elements. The parser carries at most three incomplete sequence bytes between 8 KiB reads, rejects malformed or truncated encodings, and does not retain or interpret string contents. This matches the [GGUF string definition](https://github.com/ggml-org/ggml/blob/master/docs/gguf.md).
