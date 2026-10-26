@@ -3,6 +3,7 @@
 use crate::assessment::{self, BudgetStatus};
 use crate::benchmark::{self, Request, ResultReport};
 use std::io::Read;
+use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, OnceLock};
@@ -29,6 +30,7 @@ struct ProcessOutput {
 
 #[derive(Debug)]
 struct Preflight {
+    runtime_path: PathBuf,
     model_bytes: u64,
     required_bytes: u64,
     available_bytes: u64,
@@ -38,7 +40,7 @@ pub fn run(request: &Request, available_memory: Option<u64>) -> Result<ResultRep
     initialize_cancellation(&CANCEL_REQUESTED, register_ctrl_c_handler)?;
 
     let preflight = validate_and_preflight(request, available_memory)?;
-    let command = benchmark_command(request);
+    let command = benchmark_command(request, &preflight.runtime_path);
     complete_run(request, preflight, command, &CANCEL_REQUESTED)
 }
 
@@ -79,11 +81,7 @@ fn validate_and_preflight(
     request: &Request,
     available_memory: Option<u64>,
 ) -> Result<Preflight, &'static str> {
-    let runtime = std::fs::symlink_metadata(&request.runtime)
-        .map_err(|_| "selected runtime cannot be inspected")?;
-    if !runtime.file_type().is_file() {
-        return Err("selected runtime must be a regular local file");
-    }
+    let runtime_path = resolve_runtime_path(&request.runtime)?;
 
     let model_metadata = std::fs::symlink_metadata(&request.model)
         .map_err(|_| "selected model file cannot be inspected")?;
@@ -108,6 +106,7 @@ fn validate_and_preflight(
     )?;
     match estimate.status {
         BudgetStatus::WithinEstimatedBudget => Ok(Preflight {
+            runtime_path,
             model_bytes: estimate.model_bytes,
             required_bytes: estimate.required_bytes,
             available_bytes: estimate
@@ -121,6 +120,32 @@ fn validate_and_preflight(
             Err("available physical memory is unavailable; benchmark was not started")
         }
     }
+}
+
+fn resolve_runtime_path(selected: &Path) -> Result<PathBuf, &'static str> {
+    #[cfg(windows)]
+    if !selected
+        .extension()
+        .and_then(|extension| extension.to_str())
+        .is_some_and(|extension| extension.eq_ignore_ascii_case("exe"))
+    {
+        return Err("selected runtime must be a Windows executable file");
+    }
+
+    let selected_metadata =
+        std::fs::symlink_metadata(selected).map_err(|_| "selected runtime cannot be inspected")?;
+    if !selected_metadata.file_type().is_file() {
+        return Err("selected runtime must be a regular local file");
+    }
+
+    let resolved =
+        std::fs::canonicalize(selected).map_err(|_| "selected runtime cannot be inspected")?;
+    let resolved_metadata =
+        std::fs::symlink_metadata(&resolved).map_err(|_| "selected runtime cannot be inspected")?;
+    if !resolved_metadata.file_type().is_file() {
+        return Err("selected runtime must be a regular local file");
+    }
+    Ok(resolved)
 }
 
 fn benchmark_arguments(request: &Request) -> Vec<std::ffi::OsString> {
@@ -144,8 +169,8 @@ fn benchmark_arguments(request: &Request) -> Vec<std::ffi::OsString> {
     .into()
 }
 
-fn benchmark_command(request: &Request) -> Command {
-    let mut command = Command::new(&request.runtime);
+fn benchmark_command(request: &Request, runtime_path: &Path) -> Command {
+    let mut command = Command::new(runtime_path);
     command
         .args(benchmark_arguments(request))
         .env_remove("HF_TOKEN")
@@ -953,7 +978,8 @@ mod tests {
 
     #[test]
     fn runtime_command_removes_known_hugging_face_token_variables() {
-        let command = benchmark_command(&request());
+        let selected = request();
+        let command = benchmark_command(&selected, &selected.runtime);
         let removed: Vec<_> = command
             .get_envs()
             .filter(|&(_, value)| value.is_none())
@@ -962,6 +988,57 @@ mod tests {
         for name in ["HF_TOKEN", "HF_HUB_TOKEN", "HUGGING_FACE_HUB_TOKEN"] {
             assert!(removed.iter().any(|value| value == name));
         }
+    }
+
+    #[test]
+    fn benchmark_command_uses_the_preflight_resolved_runtime_path() {
+        let mut selected = request();
+        #[cfg(windows)]
+        {
+            selected.runtime = std::env::current_exe()
+                .expect("test executable should be available as a runtime fixture");
+        }
+        #[cfg(not(windows))]
+        {
+            selected.runtime = PathBuf::from("Cargo.toml");
+        }
+        let expected = std::fs::canonicalize(&selected.runtime)
+            .expect("test runtime fixture should resolve to an absolute path");
+        let resolved = resolve_runtime_path(&selected.runtime)
+            .expect("selected runtime should resolve to its checked absolute path");
+
+        assert_eq!(resolved, expected);
+        let command = benchmark_command(&selected, &resolved);
+        let actual = PathBuf::from(command.get_program());
+
+        assert_eq!(actual, expected);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn relative_runtime_path_is_canonicalized_before_command_creation() {
+        let mut selected = request();
+        selected.runtime = PathBuf::from("src/main.rs");
+        let resolved = resolve_runtime_path(&selected.runtime)
+            .expect("relative runtime path should resolve to an absolute path");
+        let expected = std::fs::canonicalize(&selected.runtime).expect("runtime should resolve");
+        let command = benchmark_command(&selected, &resolved);
+
+        assert_eq!(resolved, expected);
+        assert_eq!(PathBuf::from(command.get_program()), expected);
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn windows_runtime_requires_an_exe_extension() {
+        let extensionless = std::env::current_exe()
+            .expect("test executable should be available as a runtime fixture")
+            .with_extension("");
+
+        assert_eq!(
+            resolve_runtime_path(&extensionless).unwrap_err(),
+            "selected runtime must be a Windows executable file"
+        );
     }
 
     #[test]
@@ -983,6 +1060,7 @@ mod tests {
             format!("printf '%s' '{json}'")
         };
         let preflight = Preflight {
+            runtime_path: selected.runtime.clone(),
             model_bytes: 24,
             required_bytes: 1_610_612_760,
             available_bytes: 2_000_000_000,
@@ -1040,7 +1118,15 @@ mod tests {
         drop(file);
 
         let mut selected = request();
-        selected.runtime = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("Cargo.toml");
+        #[cfg(windows)]
+        {
+            selected.runtime = std::env::current_exe()
+                .expect("test executable should be available as a runtime fixture");
+        }
+        #[cfg(not(windows))]
+        {
+            selected.runtime = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("Cargo.toml");
+        }
         selected.model = path;
         let model_bytes = header.len() as u64;
         let required = model_bytes + (MEMORY_OVERHEAD_MIB + MEMORY_RESERVE_MIB) * 1_048_576;
@@ -1058,7 +1144,14 @@ mod tests {
             .contains("exceeds available"));
 
         let mut missing_runtime = request();
-        missing_runtime.runtime = selected.model.with_extension("missing-runtime");
+        #[cfg(windows)]
+        {
+            missing_runtime.runtime = selected.model.with_file_name("missing-runtime.exe");
+        }
+        #[cfg(not(windows))]
+        {
+            missing_runtime.runtime = selected.model.with_extension("missing-runtime");
+        }
         missing_runtime.model = selected.model.clone();
         assert!(validate_and_preflight(&missing_runtime, Some(required))
             .unwrap_err()
