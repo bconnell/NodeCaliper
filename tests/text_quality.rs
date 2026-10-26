@@ -44,6 +44,15 @@ fn license_and_source_headers_are_consistent() {
         ("src/probe.rs", include_str!("../src/probe.rs")),
         ("src/output.rs", include_str!("../src/output.rs")),
         ("src/model.rs", include_str!("../src/model.rs")),
+        ("src/benchmark.rs", include_str!("../src/benchmark.rs")),
+        (
+            "src/benchmark_process.rs",
+            include_str!("../src/benchmark_process.rs"),
+        ),
+        (
+            "src/gpu_inventory.rs",
+            include_str!("../src/gpu_inventory.rs"),
+        ),
         (
             "src/model_metadata.rs",
             include_str!("../src/model_metadata.rs"),
