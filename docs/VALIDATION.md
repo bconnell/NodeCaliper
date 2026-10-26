@@ -304,3 +304,9 @@ Future backend integrations require permission boundaries, timeout, bounded outp
 - The extracted archive passed serial Windows all-target tests: 94 unit, 12 CLI integration, and 5 text-quality (111 total). Installation from the extracted archive with `cargo install --offline --locked --jobs 1` passed. Installed executable: 520,704 bytes, SHA-256 `BD3ABFE254D4AEBDA3614B42BB3D4D203EAC131F9E0C653036D7C5294E7EB8E1`.
 - Installed-package version, help, inspect JSON, synthetic evaluate, and CPU-probe smokes passed. Inference and GPU claims remained false. This is local native Windows package/install proof, not a signed installer or broad distribution result; no real runtime/model was launched.
 - Fresh capacity samples before package verification, archive tests, and installation showed 1,555.8–1,340 MiB free physical RAM, 13,155.8–13,123.5 MiB commit headroom, and 75.70–75.52 GiB free on C:. Cargo used one build job; tests used one thread.
+
+## Exact-current Windows source-package verification on 519be83 — 2026-10-26
+
+- On exact clean candidate `519be83cdc881035decd9227afe5235b5db32391`, native Windows `cargo package --locked --offline --jobs 1` exited 0 and compiled the packaged crate. The archive contains 78 files, is 116,376 bytes, and has SHA-256 `A24FB0FA81C82F401A42DBF248B3C7B617EC50C8F5A64420A16E5C94545BDAF4`. Its embedded `.cargo_vcs_info.json` SHA exactly matches the candidate.
+- The direct serial package check ran under the user's low-RAM override with one Cargo job. Its pre-run sample was 923.3 MiB free physical RAM, 12,960.4 MiB commit headroom, and 75.49 GiB free disk. The repository's 1 GiB wrapper threshold was not changed and the full wrapper was not rerun.
+- This archive was package-verified but not separately extracted, tested, or installed. Extracted tests and installation passed on code-identical candidate `6ca0d5b` above. On `519be83`, the post-documentation serial text-quality suite passed 5/5 and `git diff --check` passed.
