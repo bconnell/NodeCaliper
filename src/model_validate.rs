@@ -128,6 +128,45 @@ impl<R: Read> BoundedReader<'_, R> {
         Some(())
     }
 
+    fn skip_utf8(&mut self, bytes: u64) -> Option<()> {
+        let end = self.advance(bytes)?;
+        let mut remaining = bytes;
+        let mut pending = 0usize;
+        let mut buffer = [0u8; SKIP_BUFFER_SIZE + 3];
+        while remaining > 0 {
+            let chunk = usize::try_from(remaining.min(SKIP_BUFFER_SIZE as u64)).ok()?;
+            let mut read = 0usize;
+            while read < chunk {
+                let start = pending.checked_add(read)?;
+                let stop = pending.checked_add(chunk)?;
+                let count = self.reader.read(&mut buffer[start..stop]).ok()?;
+                if count == 0 {
+                    return None;
+                }
+                self.position = self.position.checked_add(u64::try_from(count).ok()?)?;
+                read = read.checked_add(count)?;
+            }
+            remaining = remaining.checked_sub(u64::try_from(read).ok()?)?;
+
+            let total = pending.checked_add(read)?;
+            let valid = match std::str::from_utf8(&buffer[..total]) {
+                Ok(_) => total,
+                Err(error) if error.error_len().is_none() => error.valid_up_to(),
+                Err(_) => return None,
+            };
+            pending = total.checked_sub(valid)?;
+            if pending > 3 {
+                return None;
+            }
+            buffer.copy_within(valid..total, 0);
+        }
+        if pending != 0 {
+            return None;
+        }
+        debug_assert_eq!(self.position, end);
+        Some(())
+    }
+
     fn read_u8(&mut self) -> Option<u8> {
         Some(self.chunk::<1>()?[0])
     }
@@ -155,7 +194,7 @@ impl<R: Read> BoundedReader<'_, R> {
 
     fn skip_string(&mut self) -> Option<()> {
         let size = self.read_u64()?;
-        self.skip(size)
+        self.skip_utf8(size)
     }
 
     fn skip_value(&mut self, kind: u32) -> Option<()> {
@@ -423,6 +462,28 @@ mod tests {
         data.extend_from_slice(value.as_bytes());
     }
 
+    fn file_with_metadata_string(value: &[u8], array: bool) -> Vec<u8> {
+        let mut bytes = b"GGUF".to_vec();
+        bytes.extend_from_slice(&3u32.to_le_bytes());
+        bytes.extend_from_slice(&0u64.to_le_bytes());
+        bytes.extend_from_slice(&1u64.to_le_bytes());
+        append_string(&mut bytes, "example.value");
+        if array {
+            bytes.extend_from_slice(&9u32.to_le_bytes());
+            bytes.extend_from_slice(&8u32.to_le_bytes());
+            bytes.extend_from_slice(&1u64.to_le_bytes());
+        } else {
+            bytes.extend_from_slice(&8u32.to_le_bytes());
+        }
+        bytes.extend_from_slice(&(value.len() as u64).to_le_bytes());
+        bytes.extend_from_slice(value);
+        bytes.resize(
+            bytes.len().div_ceil(DEFAULT_ALIGNMENT as usize) * DEFAULT_ALIGNMENT as usize,
+            0,
+        );
+        bytes
+    }
+
     fn append_alignment(data: &mut Vec<u8>, alignment: u32) {
         append_string(data, "general.alignment");
         data.extend_from_slice(&4u32.to_le_bytes());
@@ -676,7 +737,33 @@ mod tests {
     }
 
     #[test]
-    fn handles_short_reads_and_opaque_array_string_values() {
+    fn rejects_invalid_utf8_scalar_metadata_string() {
+        let bytes = file_with_metadata_string(&[0xff], false);
+        assert!(validate(&bytes).is_err());
+    }
+
+    #[test]
+    fn rejects_invalid_utf8_metadata_string_array() {
+        let bytes = file_with_metadata_string(&[0xc0, 0xaf], true);
+        assert!(validate(&bytes).is_err());
+    }
+
+    #[test]
+    fn rejects_incomplete_utf8_metadata_string() {
+        let bytes = file_with_metadata_string(&[0xe2, 0x82], false);
+        assert!(validate(&bytes).is_err());
+    }
+
+    #[test]
+    fn accepts_utf8_sequence_across_skip_chunk_boundary() {
+        let mut value = vec![b'x'; SKIP_BUFFER_SIZE - 1];
+        value.extend_from_slice("€".as_bytes());
+        let bytes = file_with_metadata_string(&value, false);
+        assert!(validate(&bytes).is_ok());
+    }
+
+    #[test]
+    fn handles_short_reads_and_valid_array_string_values() {
         let mut bytes = b"GGUF".to_vec();
         bytes.extend_from_slice(&3u32.to_le_bytes());
         bytes.extend_from_slice(&0u64.to_le_bytes());
@@ -685,8 +772,8 @@ mod tests {
         bytes.extend_from_slice(&9u32.to_le_bytes());
         bytes.extend_from_slice(&8u32.to_le_bytes());
         bytes.extend_from_slice(&1u64.to_le_bytes());
-        bytes.extend_from_slice(&1u64.to_le_bytes());
-        bytes.push(0xff); // String contents are skipped, not decoded.
+        bytes.extend_from_slice(&3u64.to_le_bytes());
+        bytes.extend_from_slice("€".as_bytes());
         bytes.resize(
             bytes.len().div_ceil(DEFAULT_ALIGNMENT as usize) * DEFAULT_ALIGNMENT as usize,
             0,

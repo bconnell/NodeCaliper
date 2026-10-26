@@ -39,10 +39,10 @@ extents, and those extents against the opened file's length. It retains tensor
 names only in a bounded in-memory set for duplicate detection; names and
 arbitrary metadata values are never included in reports.
 
-Metadata keys are required to be ASCII. Tensor names are checked as UTF-8.
-Arbitrary string values, including strings inside arrays, are skipped using
-their declared byte lengths; their UTF-8 encoding and textual meaning are not
-validated.
+Metadata keys are required to be ASCII. Tensor names and scalar or array
+metadata string values are checked as UTF-8. String values are validated in
+fixed-size chunks without retaining or interpreting their contents, matching
+the [GGUF string definition](https://github.com/ggml-org/ggml/blob/master/docs/gguf.md).
 
 The structural command does not read tensor payloads. It therefore does not
 check payload bytes, weight integrity, semantic correctness of every metadata
