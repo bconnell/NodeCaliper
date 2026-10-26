@@ -17,6 +17,7 @@ fn public_copy_reports_real_maturity_and_limits() {
         "do not classify an adapter as integrated or discrete",
         "native Linux validation",
         "not a promise that the model will run",
+        "file capabilities can grant the selected runtime extra privileges",
     ] {
         assert!(
             README.contains(required),
@@ -26,6 +27,7 @@ fn public_copy_reports_real_maturity_and_limits() {
     assert!(SECURITY.contains("not implement a third-party privacy audit"));
     assert!(SECURITY.contains("256-byte cap"));
     assert!(SECURITY.contains("PnP instance paths and serial numbers are not reported"));
+    assert!(SECURITY.contains("file capabilities can grant additional privileges"));
     assert!(ARCHITECTURE.contains("not identical to actual runtime memory use"));
     assert!(README.contains("privacy verification design"));
     assert!(README.contains("model-summary"));
