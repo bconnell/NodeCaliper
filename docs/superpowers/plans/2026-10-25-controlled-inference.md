@@ -51,29 +51,30 @@
 **Files:**
 - Modify: `Cargo.toml`, `Cargo.lock`
 - Create: `src/benchmark.rs`
-- Modify: `src/main.rs`, `src/output.rs`
-- Test: `src/benchmark.rs`, `src/output.rs`
+- Modify: `src/main.rs` (module declaration only)
+- Test: `src/benchmark.rs`
 
 **Interfaces:**
 - `pub struct Request` carries validated paths and finite benchmark controls.
-- `pub struct ResultReport` carries prompt/generation rates and timing samples, build commit, model size, elapsed wall time, sampled working set, and explicit source/limits.
+- `pub struct Metrics` carries the runtime build commit and prompt/generation rates and timing samples; it retains no arbitrary runtime strings.
 - `pub fn parse_llama_bench_json(bytes: &[u8], request: &Request) -> Result<Metrics, &'static str>` accepts exactly the requested prompt and generation rows.
 
-- [ ] Add valid, missing-row, duplicate-row, wrong-count, malformed, oversized, and unsafe-string JSON tests; assert runtime/model paths and raw strings never serialize.
-- [ ] Run focused tests and observe failures before implementation.
-- [ ] Add `serde_json`, implement strict field validation, finite numeric checks, row matching, safe build-commit extraction, and versioned report serialization.
-- [ ] Run focused tests and inspect exact JSON output.
-- [ ] Commit parser and report contract.
+- [x] Add valid, missing-row, duplicate-row, wrong-count, malformed, oversized, and unsafe-string JSON tests; assert runtime/model paths and raw strings are not retained.
+- [x] Run focused tests and observe the expected missing API failure before implementation.
+- [x] Add `serde_json`, implement strict field validation, finite numeric checks, row matching, and safe build-commit extraction.
+- [x] Run focused tests and inspect the parsed metrics.
+- [x] Commit the parser contract.
 
 ### Task 3: Bounded owned-process runner
 
 **Files:**
 - Create: `src/benchmark_process.rs`
-- Modify: `src/benchmark.rs`, `src/main.rs`
-- Test: `tests/cli_integration.rs`
+- Modify: `src/benchmark.rs`, `src/main.rs`, `src/output.rs`
+- Test: `src/benchmark.rs`, `tests/cli_integration.rs`
 
 **Interfaces:**
 - `pub fn run(request: &Request, available_memory: Option<u64>) -> Result<ResultReport, &'static str>` preflights before spawn, runs one fixed `llama-bench` command, and returns only parsed report data.
+- `pub struct ResultReport` combines the request's safe numeric settings and model length with parsed metrics, elapsed wall time, and explicitly sourced working-set measurement.
 - Child uses `-m`, `-p`, `-n`, `-r`, `-t`, `-ngl`, `-o json`, and `--no-warmup`; it receives no remote-model arguments.
 
 - [ ] Add harmless local fake-runtime integration cases for the exact argument vector, success JSON, invalid runtime/model files and GGUF headers, insufficient/unknown memory, nonzero exit, output overflow, timeout, Ctrl-C, and process cleanup.

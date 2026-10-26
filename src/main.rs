@@ -3,6 +3,7 @@
 #![deny(unsafe_op_in_unsafe_fn)]
 
 mod assessment;
+mod benchmark;
 mod cli;
 mod hardware;
 mod model;
