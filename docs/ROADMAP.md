@@ -12,7 +12,7 @@ These items describe current and planned development; inline status notes identi
 * Local source, test and release-build checks
 
 ## Measured capability assessment
-* Bounded GGUF metadata and tensor-table structural validation, including fixed-buffer UTF-8 validation of metadata string values, is implemented on local candidate `d9d2cc4`; strict compatibility checking, other model formats and independently measured memory forecasting remain unimplemented
+* Bounded GGUF metadata and tensor-table structural validation, including fixed-buffer UTF-8 validation of metadata string values, is implemented on local candidate `d9d2cc4`. A user-selected local GGUF v2 file also passed bounded structural validation on the installed Windows package from `6ca0d5b` (19 metadata entries and 291 tensor entries checked; payloads not read). Strict compatibility checking, other model formats and independently measured memory forecasting remain unimplemented.
 * Dedicated OS adapters with Windows-native and WSL2 Linux test evidence; a native Linux host remains required
 * Repeatable reports with precise units, explicit uncertainty and provenance
 * Model/runtime-specific memory estimates calibrated against real workloads
