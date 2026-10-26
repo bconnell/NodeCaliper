@@ -160,6 +160,13 @@ Future backend integrations require permission boundaries, timeout, bounded outp
 - On clean local `main` candidate `216e7cb97cfb27d9de5e12642ccf6d83bb0b4a95`, invoked `scripts/check.ps1` with native Windows PowerShell 5.1.19041.6456. The script exited 1 at its 1 GiB free-physical-RAM preflight with 636 MiB available; commit headroom was 10,263 MiB, C: free space was 75.76 GiB, and no Cargo/rustc process was active. It stopped before Cargo, release build, or executable smoke.
 - The script sets `CARGO_BUILD_JOBS=1` and runs tests with one thread. This attempt establishes the exact candidate's preflight outcome only; it is not a pass for the test, Clippy, build, or smoke stages.
 
+## Exact-current source archive compile, install, and smoke — 2026-10-26
+
+- On clean candidate `7d22d255269ff2fb367acaf27013f0d5ef073dad`, `cargo package --locked --offline -j 1 --target-dir target/verified-source-package-7d22d25-20261026` exited 0 and completed Cargo's package verification build. The archive has 78 entries and all 41 third-party license files; `.cargo_vcs_info.json` records the exact candidate. It is 104,744 bytes with SHA-256 `38BD7DA5D363CC1E516BCCFD5296E12C2556D6128BA362B07C12518F3F08AA60`. The malformed-UTF-8 CLI regression test is included.
+- The archive was installed offline with one Cargo job into `target/installed-source-package-7d22d25-20261026`. Installation exited 0; installed executable SHA-256 is `C45F5EA47E8BD31C37E1C11830B6A73E7EF18125F0E40196EB97A70C99990A86`. Its `--version`, `inspect --json`, and synthetic `evaluate --model-bytes 67108864 --json` checks passed. The output retained `runtime_gpu_allocation_measured:false` and `inference_verified:false`.
+- The installed executable rejected malformed UTF-8 scalar and string-array values with exit code 2 and the generic bounded diagnostic; neither selected fixture path nor private value appeared in diagnostics. Both synthetic fixtures were removed from `target`. This is a local source-package install and smoke, not a signed installer or broad distribution.
+- Package verification preflight was 510 MiB free physical RAM, 10,249 MiB commit headroom, and 75.76 GiB free disk. Package verification and installation each used one Cargo job; no model or inference runtime was launched.
+
 ## GGUF metadata string encoding follow-up — 2026-10-26
 
 - Local commit `d9d2cc4e5e4160efd5d4f264ef3361ebf57004d3` adds fixed-buffer UTF-8 validation for scalar metadata string values and string-array elements. The parser carries at most three incomplete sequence bytes between 8 KiB reads, rejects malformed or truncated encodings, and does not retain or interpret string contents. This matches the [GGUF string definition](https://github.com/ggml-org/ggml/blob/master/docs/gguf.md).
