@@ -10,7 +10,7 @@ The initial implementation is one small Rust binary with no runtime dependencies
 * probe: run a short, deterministic, CPU-only integer workload. It must not be called an inference benchmark.
 * output: emit a documented v1 JSON result or readable text. No local model paths, hostnames, usernames, secrets, or model contents are serialized.
 
-The binary does not currently interact with GPU APIs, execute third-party backends, modify machine settings, or perform an active network privacy inspection. The fixed-size model-header probe reads exactly 24 bytes. The separate model-summary probe traverses a bounded metadata prefix (seeking across known value types) and never executes model content or reads tensor weights by design.
+The binary does not currently interact with GPU APIs, execute third-party backends, modify machine settings, or perform an active network privacy inspection. The fixed-size model-header probe reads exactly 24 bytes. The separate model-summary probe traverses a bounded metadata prefix, consuming known value types in fixed-size chunks and stopping if the declared bytes are truncated. It never executes model content or reads tensor weights by design.
 
 The model-size estimate is a lower-detail heuristic. Size on disk is not identical to actual runtime memory use; activation/KV cache, mmap behavior, quantization, runtime allocations, paging, kernel accounting, and competing processes can affect feasibility. The reserve is an explicit assumption rather than a measured guarantee.
 

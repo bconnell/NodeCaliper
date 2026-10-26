@@ -144,7 +144,10 @@ pub fn model_summary(value: &Summary, json: bool) {
         "Architecture: {}",
         value.architecture.as_deref().unwrap_or("unavailable")
     );
-    println!("File type: {}", optional_number(value.file_type.map(u64::from)));
+    println!(
+        "File type: {}",
+        optional_number(value.file_type.map(u64::from))
+    );
     println!("Entries scanned: {}", value.metadata_entries_scanned);
     println!("Metadata scan complete: {}", value.metadata_scan_complete);
     println!("Model contents and inference compatibility were NOT validated.");

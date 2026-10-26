@@ -2,6 +2,8 @@
 
 The scripts/check.sh and scripts/check.ps1 files are executable local gates, not hosted CI configuration. They must fail decisively on formatting, lint, unit or integration failures, build failures, incorrect report shape, or an accepted unbounded probe request. The integration suite must also exercise bounded model-header recognition, privacy-limited metadata summary, truncated or oversized input and rejection of unsupported input.
 
+Before invoking Cargo, both scripts require at least 1 GiB of free disk space, available memory and commit headroom, then limit Cargo to one build job. Windows additionally checks free virtual memory. Linux fails closed if `/proc/meminfo` is unavailable or lacks the `MemAvailable`, `CommitLimit` or `Committed_AS` counters. These preflights reduce avoidable pressure; they do not guarantee that every machine can finish a release build.
+
 A model-summary report exposes both untrusted declared metadata count and actual scanned count, and never treats a completed prefix scan as full-model validation.
 
 The Rust integration tests execute the compiled application and verify normal and adversarial CLI flows. Unit tests cover numeric overflow, unavailable memory, malformed OS observations, duplicate CLI flags, resource limits, exact units and report truthfulness.

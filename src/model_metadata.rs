@@ -4,7 +4,7 @@
 
 use crate::model::{parse_gguf_header, ModelHeader};
 use std::fs::File;
-use std::io::{Read, Seek, SeekFrom};
+use std::io::Read;
 use std::path::Path;
 
 const SCAN_LIMIT: u64 = 1024 * 1024;
@@ -12,6 +12,7 @@ const ENTRY_LIMIT: u64 = 128;
 const KEY_LIMIT: u64 = 256;
 const ARCH_LIMIT: u64 = 64;
 const STRING_ARRAY_LIMIT: u64 = 4096;
+const SKIP_BUFFER_SIZE: usize = 8 * 1024;
 
 // Never reflect an arbitrary user-controlled architecture string in a
 // privacy-oriented report. Unknown architectures remain unknown.
@@ -56,7 +57,7 @@ struct BoundedReader<'a, R> {
     position: u64,
 }
 
-impl<R: Read + Seek> BoundedReader<'_, R> {
+impl<R: Read> BoundedReader<'_, R> {
     fn advance(&self, bytes: u64) -> Option<u64> {
         let end = self.position.checked_add(bytes)?;
         if end > SCAN_LIMIT || end > self.length {
@@ -76,8 +77,19 @@ impl<R: Read + Seek> BoundedReader<'_, R> {
 
     fn skip(&mut self, bytes: u64) -> Option<()> {
         let end = self.advance(bytes)?;
-        self.reader.seek(SeekFrom::Start(end)).ok()?;
-        self.position = end;
+        let mut remaining = bytes;
+        let mut buffer = [0u8; SKIP_BUFFER_SIZE];
+        while remaining > 0 {
+            let chunk = usize::try_from(remaining.min(buffer.len() as u64)).ok()?;
+            let read = self.reader.read(&mut buffer[..chunk]).ok()?;
+            if read == 0 {
+                return None;
+            }
+            let read = u64::try_from(read).ok()?;
+            self.position = self.position.checked_add(read)?;
+            remaining -= read;
+        }
+        debug_assert_eq!(self.position, end);
         Some(())
     }
 
@@ -136,10 +148,7 @@ impl<R: Read + Seek> BoundedReader<'_, R> {
     }
 }
 
-pub fn summarize_reader<R: Read + Seek>(
-    reader: &mut R,
-    length: u64,
-) -> Result<Summary, &'static str> {
+pub fn summarize_reader<R: Read>(reader: &mut R, length: u64) -> Result<Summary, &'static str> {
     let mut input = BoundedReader {
         reader,
         length,
@@ -201,8 +210,8 @@ pub fn summarize_reader<R: Read + Seek>(
 }
 
 pub fn summarize_file(path: &Path) -> Result<Summary, &'static str> {
-    let selected = std::fs::symlink_metadata(path)
-        .map_err(|_| "selected model cannot be inspected")?;
+    let selected =
+        std::fs::symlink_metadata(path).map_err(|_| "selected model cannot be inspected")?;
     if !selected.file_type().is_file() {
         return Err("selected model must be a regular file, not a link or device");
     }
@@ -363,6 +372,23 @@ mod tests {
         let result = summarize_reader(&mut Cursor::new(&bytes), shortened_length).unwrap();
         assert!(!result.metadata_scan_complete);
         assert!(result.architecture.is_none());
+    }
+
+    #[test]
+    fn declared_length_cannot_hide_missing_skipped_bytes() {
+        let mut bytes = header(1);
+        let key = "general.name";
+        bytes.extend_from_slice(&(key.len() as u64).to_le_bytes());
+        bytes.extend_from_slice(key.as_bytes());
+        bytes.extend_from_slice(&8u32.to_le_bytes()); // string
+        bytes.extend_from_slice(&4u64.to_le_bytes());
+        bytes.push(b'x'); // The remaining three value bytes are absent.
+        let declared_length = bytes.len() as u64 + 3;
+
+        let result = summarize_reader(&mut Cursor::new(&bytes), declared_length).unwrap();
+
+        assert_eq!(result.metadata_entries_scanned, 0);
+        assert!(!result.metadata_scan_complete);
     }
 
     #[test]

@@ -39,7 +39,10 @@ fn license_and_source_headers_are_consistent() {
         ("src/probe.rs", include_str!("../src/probe.rs")),
         ("src/output.rs", include_str!("../src/output.rs")),
         ("src/model.rs", include_str!("../src/model.rs")),
-        ("src/model_metadata.rs", include_str!("../src/model_metadata.rs")),
+        (
+            "src/model_metadata.rs",
+            include_str!("../src/model_metadata.rs"),
+        ),
         (
             "tests/cli_integration.rs",
             include_str!("cli_integration.rs"),

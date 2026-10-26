@@ -163,6 +163,8 @@ fn model_summary_reports_only_approved_fields_with_incomplete_content_claim() {
 
     let path_string = path.to_str().expect("fixture path is Unicode");
     let result = invoke(&["model-summary", "--file", path_string, "--json"]);
+    let removed = fs::remove_file(&path);
+    assert!(removed.is_ok(), "test must clean up its own fixture");
     assert!(result.status.success());
     let text = String::from_utf8(result.stdout).unwrap();
     assert!(text.contains(r#""architecture":"llama""#));
@@ -171,6 +173,69 @@ fn model_summary_reports_only_approved_fields_with_incomplete_content_claim() {
     assert!(text.contains(r#""metadata_scan_complete":true"#));
     assert!(text.contains(r#""contents_validated":false"#));
     assert!(!text.contains("private model title"));
+    assert!(!text.contains(path_string));
+    drop(cleanup);
+}
+
+#[test]
+fn model_summary_marks_truncated_skipped_values_incomplete() {
+    use std::fs::{self, OpenOptions};
+    use std::io::Write;
+    use std::path::PathBuf;
+    use std::time::{SystemTime, UNIX_EPOCH};
+
+    let timestamp = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .expect("system clock must be valid")
+        .as_nanos();
+    let path = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+        .join("target")
+        .join(format!(
+            "summary-truncated-{}-{timestamp}.gguf",
+            std::process::id()
+        ));
+    fs::create_dir_all(path.parent().expect("fixture directory"))
+        .expect("test-owned target directory is writable");
+
+    struct OwnedFixture(PathBuf);
+    impl Drop for OwnedFixture {
+        fn drop(&mut self) {
+            let _ = fs::remove_file(&self.0);
+        }
+    }
+    let cleanup = OwnedFixture(path.clone());
+
+    let mut file = OpenOptions::new()
+        .create_new(true)
+        .write(true)
+        .open(&path)
+        .expect("fixture must be unique");
+    let mut fixture = b"GGUF".to_vec();
+    fixture.extend_from_slice(&3u32.to_le_bytes());
+    fixture.extend_from_slice(&1u64.to_le_bytes());
+    fixture.extend_from_slice(&1u64.to_le_bytes());
+    let key = "general.name";
+    fixture.extend_from_slice(&(key.len() as u64).to_le_bytes());
+    fixture.extend_from_slice(key.as_bytes());
+    fixture.extend_from_slice(&8u32.to_le_bytes());
+    fixture.extend_from_slice(&4u64.to_le_bytes());
+    fixture.push(b'x'); // The remaining declared value bytes are absent.
+    file.write_all(&fixture).expect("fixture write");
+    drop(file);
+
+    let path_string = path.to_str().expect("fixture path is Unicode");
+    let result = invoke(&["model-summary", "--file", path_string, "--json"]);
+    let removed = fs::remove_file(&path);
+    assert!(removed.is_ok(), "test must clean up its own fixture");
+    assert!(
+        result.status.success(),
+        "truncated metadata must be reported"
+    );
+    let text = String::from_utf8(result.stdout).unwrap();
+    assert!(text.contains(r#""metadata_entries_declared":1"#));
+    assert!(text.contains(r#""metadata_entries_scanned":0"#));
+    assert!(text.contains(r#""metadata_scan_complete":false"#));
+    assert!(text.contains(r#""contents_validated":false"#));
     assert!(!text.contains(path_string));
     drop(cleanup);
 }

@@ -18,6 +18,12 @@ try {
     if ($null -eq $memory.FreeVirtualMemory -or $memory.FreeVirtualMemory -lt 1048576) {
         throw 'At least 1 GiB of available virtual memory is required.'
     }
+    $commit = Get-CimInstance -ClassName Win32_PerfFormattedData_PerfOS_Memory -ErrorAction Stop
+    if ($null -eq $commit.CommitLimit -or $null -eq $commit.CommittedBytes -or
+        $commit.CommitLimit -lt $commit.CommittedBytes -or
+        ($commit.CommitLimit - $commit.CommittedBytes) -lt 1GB) {
+        throw 'At least 1 GiB of verified memory commit headroom is required.'
+    }
     $env:CARGO_BUILD_JOBS = '1'
 
     # Attribute passing gates only to the exact committed source.
