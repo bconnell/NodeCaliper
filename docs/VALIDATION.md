@@ -145,6 +145,11 @@ Future backend integrations require permission boundaries, timeout, bounded outp
 - On exact clean candidate `d83681da0cb549800045655dff94ac53dfe3ebc3`, `cargo package --locked --offline --no-verify -j 1 --target-dir target/current-source-package-d83681d-20261026` exited 0. Its archive has 78 entries, including all 41 third-party license files, `THIRD-PARTY-NOTICES.md`, `docs/DEPENDENCY-LICENSE-AUDIT.md`, and `docs/VALIDATION.md`. The 101,457-byte archive SHA-256 is `CBF5BCF5A19766F8CA4BA1F0A44182EBD0EAE961DC0E448B9A9DAC6C6D14C6CA`; embedded `.cargo_vcs_info.json` matches the candidate SHA.
 - `--no-verify` skipped package compilation. This is exact-current source-archive/content evidence; the extracted-archive compile/install result above remains on older, code-equivalent candidate `610854a`.
 
+## Exact-current source archive — 2026-10-26
+
+- On clean local `main` candidate `ac0be8f4857536b1d3060666b2c0285705f8cd87`, `cargo package --locked --offline --no-verify -j 1 --target-dir target/current-source-package-ac0be8f-20261026` exited 0 and packaged 78 files. The 103,827-byte archive SHA-256 is `4AD72F340D0BF17585CD4E5D5043517F53F9B8875BF2DC5481D3DA71A0AB9D1D`; embedded `.cargo_vcs_info.json` records the exact candidate SHA. Inspection confirmed all 41 third-party license files and the new malformed-UTF-8 CLI regression test are present.
+- `--no-verify` skipped compilation. This proves exact-candidate source packaging and contents, not a compiled archive, installed package, signed installer, or broad distribution. Preflight capacity was 711 MiB free physical RAM, 10,183 MiB commit headroom, and 75.76 GiB free disk; package work used one Cargo job.
+
 ## GGUF metadata string encoding follow-up — 2026-10-26
 
 - Local commit `d9d2cc4e5e4160efd5d4f264ef3361ebf57004d3` adds fixed-buffer UTF-8 validation for scalar metadata string values and string-array elements. The parser carries at most three incomplete sequence bytes between 8 KiB reads, rejects malformed or truncated encodings, and does not retain or interpret string contents. This matches the [GGUF string definition](https://github.com/ggml-org/ggml/blob/master/docs/gguf.md).
