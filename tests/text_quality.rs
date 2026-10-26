@@ -6,6 +6,7 @@ const README: &str = include_str!("../README.md");
 const SECURITY: &str = include_str!("../SECURITY.md");
 const LICENSE: &str = include_str!("../LICENSE");
 const ARCHITECTURE: &str = include_str!("../docs/ARCHITECTURE.md");
+const WINDOWS_CHECK: &str = include_str!("../scripts/check.ps1");
 
 #[test]
 fn public_copy_reports_real_maturity_and_limits() {
@@ -107,4 +108,31 @@ fn public_document_links_have_local_targets() {
             "missing public documentation or local gate: {relative_path}"
         );
     }
+}
+
+#[test]
+fn windows_gate_isolates_cargo_artifacts_from_other_source_trees() {
+    let target_root = WINDOWS_CHECK
+        .find("$targetDirectory = Join-Path $repoRoot 'target'")
+        .expect("the Windows gate should keep build artifacts under the repository target");
+    let gate_target = WINDOWS_CHECK
+        .find("$checkTargetDirectory = Join-Path $targetDirectory 'check'")
+        .expect("the Windows gate should own an isolated Cargo target directory");
+    let target_override = WINDOWS_CHECK
+        .find("$env:CARGO_TARGET_DIR = $checkTargetDirectory")
+        .expect("the Windows gate should direct Cargo into its isolated target directory");
+    let format_gate = WINDOWS_CHECK
+        .find("& cargo fmt --all -- --check")
+        .expect("the Windows gate should run the repository formatter");
+    let release_executable = WINDOWS_CHECK
+        .find("$exe = Join-Path $checkTargetDirectory 'release\\nodecaliper.exe'")
+        .expect("the Windows gate should smoke the executable it built");
+
+    assert!(target_root < gate_target);
+    assert!(gate_target < target_override);
+    assert!(target_override < format_gate);
+    assert!(format_gate < release_executable);
+    assert!(WINDOWS_CHECK.contains("$previousTargetDirectory = $env:CARGO_TARGET_DIR"));
+    assert!(WINDOWS_CHECK.contains("Remove-Item Env:CARGO_TARGET_DIR"));
+    assert!(WINDOWS_CHECK.contains("$env:CARGO_TARGET_DIR = $previousTargetDirectory"));
 }

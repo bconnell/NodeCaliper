@@ -4,6 +4,7 @@ $ErrorActionPreference = 'Stop'
 
 $repoRoot = (Resolve-Path -LiteralPath (Join-Path $PSScriptRoot '..')).Path
 $previousJobs = $env:CARGO_BUILD_JOBS
+$previousTargetDirectory = $env:CARGO_TARGET_DIR
 Push-Location -LiteralPath $repoRoot
 try {
     $driveName = (Get-Location).Drive.Name
@@ -39,6 +40,31 @@ try {
         $revision -match '[^0-9a-f]') {
         throw 'Cannot verify the exact Git revision.'
     }
+
+    $targetDirectory = Join-Path $repoRoot 'target'
+    if (-not (Test-Path -LiteralPath $targetDirectory -PathType Container)) {
+        $null = New-Item -ItemType Directory -Path $targetDirectory -ErrorAction Stop
+    }
+    $targetInfo = Get-Item -LiteralPath $targetDirectory -ErrorAction Stop
+    if (-not $targetInfo.PSIsContainer -or
+        ($targetInfo.Attributes -band [IO.FileAttributes]::ReparsePoint) -ne 0) {
+        throw 'Build target must be a non-reparse directory.'
+    }
+
+    $checkTargetDirectory = Join-Path $targetDirectory 'check'
+    if (-not (Test-Path -LiteralPath $checkTargetDirectory -PathType Container)) {
+        if (Test-Path -LiteralPath $checkTargetDirectory) {
+            throw 'Isolated check target must be a directory.'
+        }
+        $null = New-Item -ItemType Directory -Path $checkTargetDirectory -ErrorAction Stop
+    }
+    $checkTargetInfo = Get-Item -LiteralPath $checkTargetDirectory -ErrorAction Stop
+    if (-not $checkTargetInfo.PSIsContainer -or
+        ($checkTargetInfo.Attributes -band [IO.FileAttributes]::ReparsePoint) -ne 0) {
+        throw 'Isolated check target must be a non-reparse directory.'
+    }
+    $env:CARGO_TARGET_DIR = $checkTargetDirectory
+
     if (-not (Get-Command rustc -ErrorAction SilentlyContinue) -or
         -not (Get-Command cargo -ErrorAction SilentlyContinue)) {
         throw 'Rust and Cargo are required for native validation.'
@@ -61,7 +87,7 @@ if ($LASTEXITCODE -ne 0) { throw 'cargo test failed.' }
 & cargo build --release --locked
 if ($LASTEXITCODE -ne 0) { throw 'cargo build --release failed.' }
 
-$exe = Join-Path $PSScriptRoot '..\target\release\nodecaliper.exe'
+$exe = Join-Path $checkTargetDirectory 'release\nodecaliper.exe'
 if (-not (Test-Path -LiteralPath $exe -PathType Leaf)) {
     throw 'Release executable does not exist.'
 }
@@ -111,13 +137,6 @@ if ($probe.kind -ne 'cpu_integer_probe' -or $probe.inference_benchmark -ne $fals
 
 # Validate the actual release executable using a test-owned GGUF structure fixture.
 # Never create files outside Cargo's existing target directory.
-$targetDirectory = Join-Path $repoRoot 'target'
-$targetInfo = Get-Item -LiteralPath $targetDirectory -ErrorAction Stop
-if (-not $targetInfo.PSIsContainer -or
-    ($targetInfo.Attributes -band [IO.FileAttributes]::ReparsePoint) -ne 0) {
-    throw 'Build target must be a non-reparse directory.'
-}
-
 $fixturePath = Join-Path $targetDirectory (
     'nodecaliper-smoke-' + [guid]::NewGuid().ToString('N') + '.gguf'
 )
@@ -284,5 +303,10 @@ finally {
         Remove-Item Env:CARGO_BUILD_JOBS -ErrorAction SilentlyContinue
     } else {
         $env:CARGO_BUILD_JOBS = $previousJobs
+    }
+    if ($null -eq $previousTargetDirectory) {
+        Remove-Item Env:CARGO_TARGET_DIR -ErrorAction SilentlyContinue
+    } else {
+        $env:CARGO_TARGET_DIR = $previousTargetDirectory
     }
 }

@@ -1070,13 +1070,13 @@ mod tests {
         let selected = request();
         let row = |prompt, generated, avg_ns, avg_ts| {
             format!(
-                r#"{{"build_commit":"deadbeef","build_number":123,"model_filename":"PRIVATE_MODEL_PATH","cpu_info":"PRIVATE_CPU_TEXT","gpu_info":"PRIVATE_GPU_TEXT","n_prompt":{prompt},"n_gen":{generated},"n_gpu_layers":0,"avg_ns":{avg_ns},"stddev_ns":10,"avg_ts":{avg_ts},"stddev_ts":0.5,"samples_ns":[{avg_ns},{avg_ns}],"samples_ts":[{avg_ts},{avg_ts}]}}"#
+                r#"{{"build_commit":"deadbeef","build_number":123,"model_filename":"PRIVATE_MODEL_PATH","cpu_info":"PRIVATE_CPU_TEXT","gpu_info":"PRIVATE_GPU_TEXT","n_prompt":{prompt},"n_gen":{generated},"n_gpu_layers":0,"avg_ns":{avg_ns},"stddev_ns":0,"avg_ts":{avg_ts},"stddev_ts":0,"samples_ns":[{avg_ns},{avg_ns}],"samples_ts":[{avg_ts},{avg_ts}]}}"#
             )
         };
         let json = format!(
             "[{},{}]",
-            row(64, 0, 1_000_000, 64.0),
-            row(0, 32, 2_000_000, 32.0)
+            row(64, 0, 1_000_000, 64_000.0),
+            row(0, 32, 2_000_000, 16_000.0)
         );
         let script = if cfg!(windows) {
             format!("[Console]::Out.Write('{json}')")
@@ -1099,7 +1099,11 @@ mod tests {
 
         assert_eq!(report.runtime_build_commit, "deadbeef");
         assert_eq!(report.prompt.avg_ns, 1_000_000);
+        assert_eq!(report.prompt.stddev_ns, 0);
+        assert_eq!(report.prompt.avg_tokens_per_second, 64_000.0);
         assert_eq!(report.generation.avg_ns, 2_000_000);
+        assert_eq!(report.generation.stddev_ns, 0);
+        assert_eq!(report.generation.avg_tokens_per_second, 16_000.0);
         assert_eq!(report.model_bytes, 24);
         let serialized = crate::output::benchmark_json(
             &report,
