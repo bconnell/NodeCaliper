@@ -83,6 +83,7 @@
 - [x] Connect CLI dispatch to the runner and JSON/text output.
 - [x] Run all Rust tests serially, formatting, and Clippy.
 - [x] Commit the runner (`4bbeb33`) and the final report-qualification fix (`00e8abe`).
+- [x] Close the Windows launch-order gap by creating the child suspended, assigning it to the owned Job Object, and only then resuming its primary thread; add a deterministic marker-file regression test.
 
 ### Task 4: User contract and release gate
 
@@ -95,5 +96,7 @@
 - [x] Document the command, controls, timing/memory semantics, runtime trust boundary, GPU-layer opt-in, and remaining calibration/privacy requirements.
 - [x] Confirm both local scripts run the all-target test suite serially with one Cargo build job; tests use only synthetic child processes and do not invoke an installed model runtime.
 - [x] Run `scripts/check.ps1` under Windows PowerShell 5.1 on clean candidate `00e8abe73c1eda22f7d3e17c14a0e0c5530f37a`; formatting, Clippy, 72 tests, release build, positive smoke, and three negative controls passed.
+- [x] On the Windows launch-order fix candidate, run formatting, Clippy with warnings denied, all-target tests serially, a locked release build, and the release executable smoke under Windows PowerShell 5.1. The smoke covered inspect/evaluate/CPU probe, GGUF summary redaction, and three negative controls.
+- [ ] Run the complete `scripts/check.ps1` gate on the exact committed launch-order fix candidate when its 1 GiB physical-memory preflight is met. A fresh 0.97 GiB reading blocked the wrapper before Cargo; the direct bounded gates above passed.
 - [ ] Run the native Linux gate when a native Linux toolchain is available. WSL relay checks are not native Linux evidence.
-- [ ] Security-diff scan, inspect final branch/tree, integrate the coherent validated slice into `main`, and retire only proven merged refs.
+- [ ] Complete security-diff coverage for the feature and Windows launch-order follow-up, obtain a fresh final branch review, integrate the coherent validated slice into `main`, and retire only proven merged refs.

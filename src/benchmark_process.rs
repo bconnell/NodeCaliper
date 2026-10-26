@@ -330,13 +330,14 @@ fn spawn_owned(command: &mut Command) -> Result<(Child, OwnedProcessGroup), &'st
     #[cfg(windows)]
     {
         let group = OwnedProcessGroup::new()?;
-        let child = command
-            .spawn()
-            .map_err(|_| "selected benchmark runtime could not be started")?;
+        let mut child = spawn_suspended(command)?;
         if group.assign(&child).is_err() {
-            let mut child = child;
             terminate_owned(&mut child, &group);
             return Err("benchmark process could not be placed in its owned job");
+        }
+        if resume_suspended(&child).is_err() {
+            terminate_owned(&mut child, &group);
+            return Err("benchmark process could not be resumed after containment");
         }
         Ok((child, group))
     }
@@ -358,6 +359,64 @@ fn spawn_owned(command: &mut Command) -> Result<(Child, OwnedProcessGroup), &'st
             .spawn()
             .map_err(|_| "selected benchmark runtime could not be started")?;
         Ok((child, OwnedProcessGroup))
+    }
+}
+
+#[cfg(windows)]
+fn spawn_suspended(command: &mut Command) -> Result<Child, &'static str> {
+    use std::os::windows::process::CommandExt;
+    use windows_sys::Win32::System::Threading::CREATE_SUSPENDED;
+
+    command.creation_flags(CREATE_SUSPENDED);
+    command
+        .spawn()
+        .map_err(|_| "selected benchmark runtime could not be started")
+}
+
+#[cfg(windows)]
+fn resume_suspended(child: &Child) -> Result<(), ()> {
+    use windows_sys::Win32::Foundation::{CloseHandle, INVALID_HANDLE_VALUE};
+    use windows_sys::Win32::System::Diagnostics::ToolHelp::{
+        CreateToolhelp32Snapshot, Thread32First, Thread32Next, TH32CS_SNAPTHREAD, THREADENTRY32,
+    };
+    use windows_sys::Win32::System::Threading::{OpenThread, ResumeThread, THREAD_SUSPEND_RESUME};
+
+    // The child is created suspended, so its primary thread is the only
+    // thread owned by its PID until this function resumes it.
+    let snapshot = unsafe { CreateToolhelp32Snapshot(TH32CS_SNAPTHREAD, 0) };
+    if snapshot == INVALID_HANDLE_VALUE {
+        return Err(());
+    }
+
+    let thread_id = unsafe {
+        let mut entry = THREADENTRY32 {
+            dwSize: std::mem::size_of::<THREADENTRY32>() as u32,
+            ..THREADENTRY32::default()
+        };
+        let mut found = None;
+        let mut available = Thread32First(snapshot, &mut entry);
+        while available != 0 {
+            if entry.th32OwnerProcessID == child.id() {
+                found = Some(entry.th32ThreadID);
+                break;
+            }
+            available = Thread32Next(snapshot, &mut entry);
+        }
+        found
+    };
+    unsafe { CloseHandle(snapshot) };
+    let thread_id = thread_id.ok_or(())?;
+
+    let thread = unsafe { OpenThread(THREAD_SUSPEND_RESUME, 0, thread_id) };
+    if thread.is_null() {
+        return Err(());
+    }
+    let prior_suspend_count = unsafe { ResumeThread(thread) };
+    unsafe { CloseHandle(thread) };
+    if prior_suspend_count == 1 {
+        Ok(())
+    } else {
+        Err(())
     }
 }
 
@@ -656,6 +715,53 @@ mod tests {
         setter
             .join()
             .expect("test cancellation thread should finish");
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn windows_child_stays_suspended_until_after_job_assignment() {
+        use std::fs;
+        use std::time::{SystemTime, UNIX_EPOCH};
+
+        struct Cleanup(PathBuf);
+        impl Drop for Cleanup {
+            fn drop(&mut self) {
+                let _ = fs::remove_file(&self.0);
+            }
+        }
+
+        let timestamp = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .expect("system clock should be valid")
+            .as_nanos();
+        let marker = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+            .join("target")
+            .join(format!("suspended-child-{timestamp}.tmp"));
+        let _cleanup = Cleanup(marker.clone());
+        let path = marker.to_string_lossy().replace('\'', "''");
+        let script = format!("Set-Content -LiteralPath '{path}' -Value started");
+        let mut command = test_command(&script);
+        let mut child = spawn_suspended(&mut command)
+            .expect("synthetic process should start in a suspended state");
+
+        assert!(child
+            .try_wait()
+            .expect("suspended process status should be readable")
+            .is_none());
+        assert!(!marker.exists(), "child code ran before job assignment");
+
+        let group = OwnedProcessGroup::new().expect("test job object should be created");
+        group
+            .assign(&child)
+            .expect("suspended process should join the test job");
+        resume_suspended(&child).expect("owned process should resume after job assignment");
+        let status = child.wait().expect("resumed test process should be reaped");
+
+        assert!(status.success());
+        assert!(
+            marker.is_file(),
+            "child code should run after it is resumed"
+        );
     }
 
     #[test]
