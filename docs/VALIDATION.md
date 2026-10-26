@@ -139,3 +139,8 @@ Future backend integrations require permission boundaries, timeout, bounded outp
 
 - On exact clean candidate `499f7f80baa40c5e66ae37d43a3ce31e974049df`, `cargo test --all-targets --locked --offline -j 1 -- --test-threads=1` passed 86 unit, 11 CLI integration, and 3 text-quality tests. Cargo used one job and tests used one thread. The capacity sample at command start was 865 MiB free physical RAM, 10,171 MiB commit headroom, and 75.93 GiB free disk.
 - This exact-current rerun confirms the code and documentation tests on `main`; it does not change the separate full-wrapper result. The PowerShell wrapper still requires at least 1 GiB free physical RAM before running its gates.
+
+## Current source archive contents — 2026-10-26
+
+- On exact clean candidate `d83681da0cb549800045655dff94ac53dfe3ebc3`, `cargo package --locked --offline --no-verify -j 1 --target-dir target/current-source-package-d83681d-20261026` exited 0. Its archive has 78 entries, including all 41 third-party license files, `THIRD-PARTY-NOTICES.md`, `docs/DEPENDENCY-LICENSE-AUDIT.md`, and `docs/VALIDATION.md`. The 101,457-byte archive SHA-256 is `CBF5BCF5A19766F8CA4BA1F0A44182EBD0EAE961DC0E448B9A9DAC6C6D14C6CA`; embedded `.cargo_vcs_info.json` matches the candidate SHA.
+- `--no-verify` skipped package compilation. This is exact-current source-archive/content evidence; the extracted-archive compile/install result above remains on older, code-equivalent candidate `610854a`.
