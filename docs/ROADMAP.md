@@ -44,7 +44,7 @@ These items describe current and planned development; inline status notes identi
 
 A capability is marked complete only after both implementation and relevant native executable validation exist.
 
-## Latest verification — 2026-10-26
+## Verification history through 2026-10-26
 
 - Source commit `1d7ede6b06bea6776fbd05f480a72a4819c2523d` raises the bounded metadata summary's string-array item cap to support common 32,000-item tokenizer arrays. The 1 MiB total scan cap, 128-entry cap, and fixed 8 KiB skip buffer remain unchanged; tests keep arrays above 65,536 items partial.
 - That exact clean candidate passed Windows PowerShell 5.1 `scripts/check.ps1`: formatting, warning-free Clippy, 96 unit + 12 CLI integration + 5 text-quality tests, release build, GGUF summary and structure smokes, and four negative controls. It used one Cargo job and one test thread. See [VALIDATION.md](VALIDATION.md) for exact evidence and hashes.
@@ -54,3 +54,10 @@ A capability is marked complete only after both implementation and relevant nati
 - WSL2 previously validated the Linux `PR_SET_NO_NEW_PRIVS` benchmark-child path; this is not bare-metal Linux evidence, and the full Linux wrapper has not run on the current candidate.
 - Local `main` is the active integration branch; no push was performed. The last live remote-main observation remains `4e8c02e106bbbf9e3c41b2cb3c985469d8fba97a` and should be refreshed before any publication decision.
 - No `llama-bench.exe` was found in the known Ollama installation tree; `llama-server.exe` was not treated as interchangeable. Real inference remains untested. Native Linux execution, representative low-end/integrated/shared-GPU fit, held-out calibration, field-informed privacy requirements, formal whole-source security review, and signed/broad release acceptance remain open.
+
+## Latest verification — 2026-11-06
+
+- Exact source candidate `4b6c8ddd21cf0cc0662fae96f922bc887347f51` is clean on local `main`. It passed the native Windows PowerShell 5.1 `scripts/check.ps1` gate with formatting, Clippy warnings denied, 97 unit tests, 12 CLI integration tests, 5 text-quality tests, release build, positive synthetic GGUF smokes, and four negative controls. The gate used one Cargo job and one test thread.
+- The same source candidate received partial Linux evidence in Ubuntu WSL2: formatting, Clippy, release build, release-executable smoke checks, and 111 all-target tests passed. The Unix FIFO regression could not create its fixture on the checkout's `/mnt/c` v9fs mount; that focused test did not exercise the opener and was excluded from the 111-test run. This is not a bare-metal Linux gate.
+- A Windows native dynamic reparse-point test and a Unix FIFO opener test on a FIFO-capable filesystem remain unverified. No real inference run was made; the known Ollama installation has no `llama-bench.exe`, and the selected model exceeded available memory under the recorded estimate. Do not substitute `llama-server.exe`.
+- The MVP remains in development. Bare-metal Linux, constrained and shared-GPU workload evidence, held-out calibration, field-informed privacy requirements, refreshed dependency advisory/license review, and distribution/signing acceptance remain open. See [VALIDATION.md](VALIDATION.md) for proof scope and limitations.

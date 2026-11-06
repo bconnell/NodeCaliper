@@ -14,6 +14,7 @@ NodeCaliper is a native Rust command-line tool for people and organizations eval
 * Recognize a little-endian GGUF v2/v3 file header through a bounded 24-byte read.
 * Discover selected GGUF metadata identifiers, including architecture and model file type, through an optional size-limited read-only scan.
 * Check bounded GGUF metadata and tensor-table structure, supported tensor encodings, offsets, sizes, and file extents without reading tensor payloads.
+* Run a bounded, opt-in local benchmark through an explicitly selected `llama-bench` executable; runtime and model behavior still require validation with a real pair.
 * Obtain stable, versioned JSON output for scripts.
 
 The application does not bundle an inference engine, weights, web UI or telemetry client. It uses Rust dependencies for JSON parsing, cancellation and platform process management.
