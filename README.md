@@ -21,7 +21,7 @@ The application does not bundle an inference engine, weights, web UI or telemetr
 
 ## Install from source
 
-NodeCaliper currently provides source-install instructions, not a signed prebuilt binary or operating-system installer. From a cloned checkout, install Rust 1.74 or later (including Cargo), then run this command from the repository root on Windows or Linux:
+NodeCaliper currently provides source-install instructions, not a signed prebuilt binary or operating-system installer. `Cargo.toml` declares Rust 1.74 as the minimum, but the platform gates recorded here used Rust 1.96.0; Rust 1.74 itself has not been verified. From a cloned checkout, install Rust and Cargo, then run this command from the repository root on Windows or Linux:
 
     cargo install --path . --locked --jobs 1
 
@@ -35,7 +35,7 @@ The example estimate uses a supplied byte count; it does not inspect a model or 
 
 ## Build and run
 
-Install a supported Rust toolchain (Rust 1.74 or newer, including Cargo and rustfmt). On Windows and Linux:
+Use Rust/Cargo 1.96.0 and rustfmt for the currently verified toolchain. Windows and Linux use the same Cargo command interface; see [validation evidence](docs/VALIDATION.md) for the proof scope on each platform.
 
     cargo build --release --locked
     cargo run -- inspect

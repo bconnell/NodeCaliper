@@ -19,6 +19,7 @@ fn public_copy_reports_real_maturity_and_limits() {
         "do not classify an adapter as integrated or discrete",
         "Ubuntu WSL2 using an ext4 worktree",
         "Bare-metal Linux validation",
+        "Rust 1.74 itself has not been verified",
         "not a promise that the model will run",
         "PR_SET_NO_NEW_PRIVS",
         "the runtime does not start if the kernel cannot set this flag",
