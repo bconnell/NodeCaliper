@@ -29,6 +29,16 @@ These items describe current and planned development; inline status notes identi
 * Runtime-specific startup latency, application compatibility and predictor calibration remain unverified.
 * Adapter capacity and AMDGPU driver-wide memory counters are observations only. Runtime-specific GPU allocation, model fit, integrated/discrete classification and inference calibration remain unverified.
 
+## Local-first calibration (not yet implemented)
+
+Calibration will use only benchmark reports that the user explicitly selects on their own machine. There will be no cloud service, account, telemetry, automatic collection, or silent report upload. Imported reports must be validated for schema version, measurement units, NodeCaliper/runtime versions, model characteristics, and hardware provenance; source reports remain under the user's control and are never modified or disclosed by calibration.
+
+Calibration samples and held-out evaluation samples must be selected and tracked separately. Results must show the observed prediction errors, sample counts, uncertainty, and the hardware/runtime scope. Duplicate or overlapping samples must not appear in both sets. With insufficient evidence, the result is `not calibrated` or `insufficient evidence`; the tool must not invent accuracy or claim generalization across hardware classes that have not been measured. Future high-end and multi-GPU classes may be represented in the schema, but are not presumed compatible. Multi-host contributions remain a future, explicitly consented capability requiring privacy review and independent validation.
+
+The current schema-v1 benchmark report records model file size, runtime build identifiers, request settings, measurements, memory preflight values, and GPU inventory. It does not record a NodeCaliper release version, sufficient sanitized model characteristics, or a full OS/CPU/total-memory hardware summary. Those provenance fields and their validation must be implemented before imported reports can support calibration across hardware classes.
+
+This workflow is not implemented and no prediction is calibrated today. The immediate product priority remains verified Windows/Linux support and real, controlled runtime acceptance; calibration must not delay that cross-platform deliverable.
+
 ## Privacy verification (not yet implemented)
 * Clearly defined adversary and at-risk user requirements before claiming protection
 * Explicit opt-in for owned-process network activity observations
