@@ -369,3 +369,11 @@ Future backend integrations require permission boundaries, timeout, bounded outp
 - Ubuntu WSL2 and docker-desktop were stopped, and the Docker service was stopped. No Linux guest or container was started; no Cargo check, test, build, or package command ran.
 - A read-only comparison confirmed `Cargo.toml`, `Cargo.lock`, `build.rs`, `src/`, `scripts/`, and `.gitattributes` on this candidate match Linux-gated `b76fc2c17841c6aba755b10639fb47b7a42587b9`. The prior WSL2/ext4 executable evidence therefore covers that product source and FIFO regression. It does not cover the later current-candidate documentation and text-quality changes, and is not bare-metal Linux evidence.
 - This records a resource-blocked recheck only. It is not a new Windows or Linux gate pass and does not change the release limitations above.
+
+## Exact-current candidate follow-up — 2026-11-06
+
+- The code candidate reviewed in this follow-up was `fef10d04aececbb96edcf8ba536bbe356238e26a`, clean on local `main` before this documentation-only update. Native Windows PowerShell 5.1.19041.6456 parsed `scripts/check.ps1` with zero syntax errors.
+- The full Windows wrapper was attempted on this exact candidate. An outer preflight initially observed 1.01 GiB free physical RAM, but the script's own immediate check fell below its 1 GiB minimum and exited before Cargo. No formatting, Clippy, test, release-build, or executable-smoke command ran in that attempt. This is resource-blocked/NOT RUN, not a test failure.
+- A read-only diff shows that `README.md`, `SECURITY.md`, `docs/RELEASE_ACCEPTANCE.md`, `docs/ROADMAP.md`, `docs/VALIDATION.md`, and `tests/text_quality.rs` are the only paths changed since Linux-gated `b76fc2c`. Rust source, check scripts, manifests, build script, Git attributes, GGUF tests, and CLI integration tests are unchanged. The prior Ubuntu WSL2/ext4 gate therefore remains evidence for the unchanged product source and FIFO regression, but it does not validate the current text-quality tests or whole-tree candidate. It is not bare-metal Linux evidence.
+- No exact-current Linux gate was run in this follow-up. Do not describe either platform's full gate as passed on `fef10d0`.
+- This note is a documentation-only follow-up; `git diff --check` passed after the edit. No Rust test or build is claimed for the resulting documentation commit.
