@@ -52,14 +52,15 @@ reclaimed after interrupts and failures.
 
 ## Current project status — 2026-11-06
 
-The last full local native Windows gate passed on source candidate
-`4b6c8ddd21cf0cc0662fae96f922bc887347f51`. WSL2 provides partial Linux
+The native Windows gate, source-package verification, extracted-package tests,
+and local installation passed on exact candidate
+`18c01201d7271ff27e5564c27ae9e04bc26d9289`. WSL2 provides partial Linux
 execution evidence; bare-metal Linux validation remains open. The MVP is
 still in development and is not release accepted: real inference, representative
 constrained/shared-GPU measurements, held-out calibration, field-informed
-privacy requirements, current dependency review, and distribution acceptance
-have not been completed. See [VALIDATION.md](VALIDATION.md) for exact proof
-scope. No public release or signature is claimed.
+privacy requirements, current dependency review, and signed or broad
+distribution acceptance have not been completed. See [VALIDATION.md](VALIDATION.md)
+for exact proof scope. No public release or signature is claimed.
 
 An unfinished feature remains documented as such. No screenshot, check mark
 or repository badge should imply broader support than the measured evidence.
