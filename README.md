@@ -64,6 +64,8 @@ On Windows PowerShell 5.1 and later:
 
 See [validation](docs/VALIDATION.md) for what the gates prove, and the platform testing still needed.
 
+The benchmark preflight does not pin the model file through launch. The runtime opens the selected path later, so a file or directory change after the check can make it load different bytes than NodeCaliper estimated.
+
 ## Platform behavior
 
 Linux reads MemTotal and MemAvailable from /proc/meminfo. Windows uses GlobalMemoryStatusEx. Unknown or inaccessible memory data is reported as unavailable, never inferred from installed memory alone. CPU information uses Rust's available_parallelism, which can be restricted by process scheduling limits.

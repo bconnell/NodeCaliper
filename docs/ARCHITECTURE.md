@@ -2,6 +2,8 @@
 
 The implementation is one small Rust binary using bounded Rust crates and native operating-system interfaces. The optional benchmark adapter starts one explicitly selected external runtime process.
 
+The memory preflight inspects the selected model and then the runtime opens its path later. NodeCaliper does not pin file identity across these steps; a path replacement can make the runtime load a different file than the preflight estimated.
+
 * cli: validate complete command inputs, mutually exclusive modes, and bounded numeric controls.
 * hardware: capture supported OS and logical CPU facts. On Linux parse /proc/meminfo with strict units and overflow checks; on Windows call GlobalMemoryStatusEx. The GPU inventory uses bounded Windows DXGI enumeration or bounded Linux DRM sysfs reads and retains source-qualified, nullable memory observations.
 * model: inspect an explicitly selected, regular GGUF model file through an exact 24-byte read and untrusted little-endian header parsing. This is identification only, not complete format validation.

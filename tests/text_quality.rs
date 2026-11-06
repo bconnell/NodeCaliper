@@ -22,6 +22,7 @@ fn public_copy_reports_real_maturity_and_limits() {
         "PR_SET_NO_NEW_PRIVS",
         "the runtime does not start if the kernel cannot set this flag",
         "This prevents set-user-ID/set-group-ID bits and file capabilities from granting additional privileges through exec.",
+        "The benchmark preflight does not pin the model file through launch",
     ] {
         assert!(
             README.contains(required),
@@ -38,6 +39,9 @@ fn public_copy_reports_real_maturity_and_limits() {
     assert!(SECURITY.contains("PR_SET_NO_NEW_PRIVS"));
     assert!(SECURITY.contains("the runtime does not start if the kernel cannot set this flag"));
     assert!(SECURITY.contains("This prevents set-user-ID/set-group-ID bits and file capabilities from granting additional privileges through exec."));
+    assert!(
+        SECURITY.contains("NodeCaliper does not pin the model file between preflight and launch")
+    );
     assert!(ARCHITECTURE.contains("not identical to actual runtime memory use"));
     assert!(ARCHITECTURE.contains("PR_SET_NO_NEW_PRIVS"));
     assert!(ARCHITECTURE.contains("failure to set the flag prevents launch"));

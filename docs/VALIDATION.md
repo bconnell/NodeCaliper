@@ -1,5 +1,7 @@
 # Validation contract
 
+The benchmark preflight checks the selected model path and metadata before launch, then the third-party runtime reopens that path. NodeCaliper does not pin the file identity across these steps. A process able to replace the path after the check can change the file the runtime loads and invalidate the memory estimate; the current synthetic tests do not exercise this replacement boundary.
+
 The scripts/check.sh and scripts/check.ps1 files are executable local gates, not hosted CI configuration. The repository currently has no `.github/workflows/` configuration, so no hosted CI result is claimed. The scripts must fail decisively on formatting, lint, unit or integration failures, build failures, incorrect report shape, or an accepted unbounded probe request. The integration suite must also exercise bounded model-header recognition, privacy-limited metadata summary, truncated or oversized input and rejection of unsupported input.
 
 Before invoking Cargo, both scripts require at least 1 GiB of free disk space, available memory and commit headroom, then limit Cargo to one build job. Windows additionally checks free virtual memory. Linux fails closed if `/proc/meminfo` is unavailable or lacks the `MemAvailable`, `CommitLimit` or `Committed_AS` counters. These preflights reduce avoidable pressure; they do not guarantee that every machine can finish a release build.
