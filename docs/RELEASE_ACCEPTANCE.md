@@ -54,13 +54,18 @@ reclaimed after interrupts and failures.
 
 The native Windows gate, source-package verification, extracted-package tests,
 and local installation passed on exact candidate
-`18c01201d7271ff27e5564c27ae9e04bc26d9289`. WSL2 provides partial Linux
-execution evidence; bare-metal Linux validation remains open. The MVP is
-still in development and is not release accepted: real inference, representative
-constrained/shared-GPU measurements, held-out calibration, field-informed
-privacy requirements, license compatibility/legal review, and signed or broad
-distribution acceptance have not been completed. See [VALIDATION.md](VALIDATION.md)
-for exact proof scope. No public release or signature is claimed.
+`18c01201d7271ff27e5564c27ae9e04bc26d9289`. The full Linux gate, including the
+FIFO regression, passed on exact candidate
+`b76fc2c17841c6aba755b10639fb47b7a42587b9` in Ubuntu WSL2 from an ext4
+worktree. The Windows product source, scripts, and manifests are unchanged
+between those candidates, but the full Windows gate has not been rerun on
+`b76fc2c`. WSL2 execution is not bare-metal Linux hardware evidence. The MVP
+is still in development and is not release accepted: bare-metal Linux, real
+inference, representative constrained/shared-GPU measurements, held-out
+calibration, field-informed privacy requirements, license compatibility/legal
+review, and signed or broad distribution acceptance have not been completed.
+See [VALIDATION.md](VALIDATION.md) for exact proof scope. No public release or
+signature is claimed.
 
 An unfinished feature remains documented as such. No screenshot, check mark
 or repository badge should imply broader support than the measured evidence.

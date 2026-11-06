@@ -17,7 +17,8 @@ fn public_copy_reports_real_maturity_and_limits() {
         "does not verify model compatibility",
         "shared-system value is the maximum system memory the adapter may consume",
         "do not classify an adapter as integrated or discrete",
-        "native Linux validation",
+        "Ubuntu WSL2 using an ext4 worktree",
+        "Bare-metal Linux validation",
         "not a promise that the model will run",
         "PR_SET_NO_NEW_PRIVS",
         "the runtime does not start if the kernel cannot set this flag",
@@ -42,6 +43,8 @@ fn public_copy_reports_real_maturity_and_limits() {
     assert!(
         SECURITY.contains("NodeCaliper does not pin the model file between preflight and launch")
     );
+    assert!(SECURITY.contains("would narrow the timing window but would not close it"));
+    assert!(SECURITY.contains("does not claim race-free model pinning"));
     assert!(ARCHITECTURE.contains("not identical to actual runtime memory use"));
     assert!(ARCHITECTURE.contains("PR_SET_NO_NEW_PRIVS"));
     assert!(ARCHITECTURE.contains("failure to set the flag prevents launch"));

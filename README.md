@@ -78,7 +78,7 @@ The core is written to compile on supported Rust targets, but OS-specific releas
 
 ## Project direction
 
-NodeCaliper is intended to become a practical, independently verifiable local AI capability assessment toolkit. The bounded GPU inventory is implemented and has been exercised on native Windows; native Linux validation and low-end systems evidence remain. Other remaining work includes real runtime/model acceptance, repeatable measurements on representative systems, and uncertainty-aware predictions calibrated against held-out hardware.
+NodeCaliper is intended to become a practical, independently verifiable local AI capability assessment toolkit. The bounded GPU inventory has been exercised on native Windows, and the Linux check has passed under Ubuntu WSL2 using an ext4 worktree. Bare-metal Linux validation and low-end systems evidence remain. Other remaining work includes real runtime/model acceptance, repeatable measurements on representative systems, and uncertainty-aware predictions calibrated against held-out hardware.
 
 See [model format support](docs/MODEL_FORMATS.md), [release acceptance](docs/RELEASE_ACCEPTANCE.md), [roadmap](docs/ROADMAP.md), [architecture](docs/ARCHITECTURE.md), [privacy verification design](docs/PRIVACY_VERIFICATION.md), [security](SECURITY.md), and [contributing](CONTRIBUTING.md).
 
