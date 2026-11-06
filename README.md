@@ -19,6 +19,20 @@ NodeCaliper is a native Rust command-line tool for people and organizations eval
 
 The application does not bundle an inference engine, weights, web UI or telemetry client. It uses Rust dependencies for JSON parsing, cancellation and platform process management.
 
+## Install from source
+
+NodeCaliper currently provides source-install instructions, not a signed prebuilt binary or operating-system installer. From a cloned checkout, install Rust 1.74 or later (including Cargo), then run this command from the repository root on Windows or Linux:
+
+    cargo install --path . --locked --jobs 1
+
+Cargo places the executable in `%USERPROFILE%\.cargo\bin` on Windows or `~/.cargo/bin` on Linux. Add that directory to `PATH`, then verify the installation and try the local hardware and estimate commands:
+
+    nodecaliper --version
+    nodecaliper inspect --json
+    nodecaliper evaluate --model-bytes 4294967296 --json
+
+The example estimate uses a supplied byte count; it does not inspect a model or verify that a runtime can load it. Native Windows package installation has been verified. The Linux check has passed in Ubuntu WSL2 from an ext4 worktree; bare-metal Linux hardware and installation evidence remain separate. See [validation evidence](docs/VALIDATION.md).
+
 ## Build and run
 
 Install a supported Rust toolchain (Rust 1.74 or newer, including Cargo and rustfmt). On Windows and Linux:
