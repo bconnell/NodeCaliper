@@ -46,6 +46,8 @@ Use Rust/Cargo 1.96.0 and rustfmt for the currently verified toolchain. Windows 
     cargo run -- model-validate --file /path/to/model.gguf --json
     cargo run --release -- benchmark --runtime /path/to/llama-bench --model-file /path/to/model.gguf --json
 
+The `/path/to/...` strings above are placeholders. Replace them with paths that exist on your machine; in PowerShell, use native Windows paths such as `C:\Models\model.gguf` and `C:\Tools\llama-bench.exe`, and quote any path containing spaces.
+
 To use an actual local file's size rather than supplying a byte count:
 
     cargo run -- evaluate --model-file /path/to/model.gguf --json
