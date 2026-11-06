@@ -43,6 +43,21 @@ external runtime or complete computer is safe. Restricted observation
 must be reported as unverified, and child-process resources must be
 reclaimed after interrupts and failures.
 
+## Legal, privacy and IP applicability — 2026-11-06
+
+This is an engineering scope review, not legal advice or a compliance
+certification.
+
+| Area | Status | Current evidence and boundary |
+| --- | --- | --- |
+| NodeCaliper-controlled data flow | PASS for the reviewed local CLI scope | Source review found no account service, upload endpoint, telemetry client or bundled runtime/model. The caller selects local model/runtime paths; NodeCaliper omits those paths from its reports. Standard output and any redirected report remain under the caller's control. |
+| Privacy rights, consent, retention and children's-data workflows | NOT APPLICABLE to current product-operated collection | The reviewed CLI has no hosted service, account, telemetry or server-side personal-data collection workflow, and no child-directed feature. Reassess if hosted services, collection, targeting or automatic export are added. The selected third-party runtime remains outside NodeCaliper's control. |
+| Payments, subscriptions, advertising, marketing, session replay and third-party web embeds | NOT APPLICABLE to the current CLI | None of these product workflows is implemented. Reassess if a commercial service, website tracking or data-collection feature is added. |
+| Third-party intellectual property and binary distribution | EXTERNAL ACTION REQUIRED | The project declares MPL-2.0. The dependency-license inventory is dated 2026-10-26; license compatibility and the Apple SDK/Xcode distribution question remain unresolved, and no legal clearance is claimed. User-selected runtime and model licenses are not audited or bundled by NodeCaliper. Resolve target-specific notices and distribution terms before shipping binaries. |
+
+These statuses describe the current product scope only. They do not determine
+which laws apply to a particular user, jurisdiction, model or external runtime.
+
 ## Release classification
 
 - **Developed:** code exists, but supported native evidence is incomplete.
