@@ -3,6 +3,11 @@
 use std::io::Read;
 use std::path::Path;
 
+#[cfg(windows)]
+const FILE_FLAG_OPEN_REPARSE_POINT: u32 = 0x0020_0000;
+#[cfg(windows)]
+const FILE_ATTRIBUTE_REPARSE_POINT: u32 = 0x0000_0400;
+
 const HEADER_BYTES: usize = 24;
 const GGUF_MAGIC: &[u8; 4] = b"GGUF";
 
@@ -49,6 +54,44 @@ pub fn parse_gguf_header(input: &[u8]) -> Result<ModelHeader, &'static str> {
     })
 }
 
+pub(crate) fn open_regular_model_file(
+    path: &Path,
+    open_error: &'static str,
+    metadata_error: &'static str,
+    non_regular_error: &'static str,
+) -> Result<(std::fs::File, std::fs::Metadata), &'static str> {
+    let mut options = std::fs::OpenOptions::new();
+    options.read(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        // A checked pathname can become a FIFO before open; avoid blocking while
+        // resolving it and refuse a final-component symlink replacement.
+        options.custom_flags(libc::O_NONBLOCK | libc::O_NOFOLLOW);
+    }
+    #[cfg(windows)]
+    {
+        use std::os::windows::fs::OpenOptionsExt;
+        // Open the final reparse point itself so its handle can be rejected
+        // without following a pathname replacement to another object.
+        options.custom_flags(FILE_FLAG_OPEN_REPARSE_POINT);
+    }
+
+    let file = options.open(path).map_err(|_| open_error)?;
+    let metadata = file.metadata().map_err(|_| metadata_error)?;
+    #[cfg(windows)]
+    {
+        use std::os::windows::fs::MetadataExt;
+        if metadata.file_attributes() & FILE_ATTRIBUTE_REPARSE_POINT != 0 {
+            return Err(non_regular_error);
+        }
+    }
+    if !metadata.is_file() {
+        return Err(non_regular_error);
+    }
+    Ok((file, metadata))
+}
+
 pub fn inspect_file(path: &Path) -> Result<ModelHeader, &'static str> {
     // Reject links and non-files before opening so a user's explicit file selection
     // cannot accidentally refer to a device, pipe, directory or alternate path.
@@ -61,11 +104,13 @@ pub fn inspect_file(path: &Path) -> Result<ModelHeader, &'static str> {
         return Err("model file is too short for a GGUF header");
     }
 
-    let mut file = std::fs::File::open(path).map_err(|_| "selected model file cannot be opened")?;
-    let current = file
-        .metadata()
-        .map_err(|_| "selected model metadata cannot be read")?;
-    if !current.is_file() || current.len() < HEADER_BYTES as u64 {
+    let (mut file, current) = open_regular_model_file(
+        path,
+        "selected model file cannot be opened",
+        "selected model metadata cannot be read",
+        "selected model file changed or has an invalid length",
+    )?;
+    if current.len() < HEADER_BYTES as u64 {
         return Err("selected model file changed or has an invalid length");
     }
 
@@ -79,6 +124,37 @@ pub fn inspect_file(path: &Path) -> Result<ModelHeader, &'static str> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::io::Write;
+
+    struct RemoveOnDrop {
+        path: std::path::PathBuf,
+        remove_parent_directory: bool,
+    }
+
+    impl Drop for RemoveOnDrop {
+        fn drop(&mut self) {
+            let _ = std::fs::remove_file(&self.path);
+            if let Some(parent) = self.path.parent().filter(|_| self.remove_parent_directory) {
+                let _ = std::fs::remove_dir(parent);
+            }
+        }
+    }
+
+    #[cfg(unix)]
+    struct ChildGuard(std::process::Child);
+
+    #[cfg(unix)]
+    impl Drop for ChildGuard {
+        fn drop(&mut self) {
+            match self.0.try_wait() {
+                Ok(Some(_)) => {}
+                Ok(None) | Err(_) => {
+                    let _ = self.0.kill();
+                    let _ = self.0.wait();
+                }
+            }
+        }
+    }
 
     fn header(version: u32, tensor_count: u64, metadata_count: u64) -> [u8; HEADER_BYTES] {
         let mut data = [0u8; HEADER_BYTES];
@@ -134,5 +210,119 @@ mod tests {
         assert_eq!(result.tensor_count, u64::MAX);
         assert_eq!(result.metadata_entry_count, u64::MAX);
         assert!(!result.contents_validated);
+    }
+
+    #[test]
+    fn safe_model_open_keeps_regular_file_contents_readable() {
+        use std::time::{SystemTime, UNIX_EPOCH};
+
+        let unique = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .unwrap()
+            .as_nanos();
+        let mut path = std::env::current_exe()
+            .unwrap()
+            .parent()
+            .unwrap()
+            .to_path_buf();
+        path.push(format!(
+            "nodecaliper-open-{}-{unique}.gguf",
+            std::process::id()
+        ));
+        let mut created = std::fs::OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .open(&path)
+            .unwrap();
+        let _cleanup = RemoveOnDrop {
+            path: path.clone(),
+            remove_parent_directory: false,
+        };
+        created.write_all(b"regular model file").unwrap();
+        drop(created);
+
+        let (mut opened, _) = open_regular_model_file(
+            &path,
+            "open failed",
+            "metadata failed",
+            "not a regular file",
+        )
+        .unwrap();
+        let mut contents = Vec::new();
+        opened.read_to_end(&mut contents).unwrap();
+
+        assert_eq!(contents, b"regular model file");
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn fifo_open_is_nonblocking_before_regular_file_validation() {
+        use std::ffi::CString;
+        use std::os::unix::ffi::OsStrExt;
+        use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
+
+        const FIFO_PATH: &str = "NODECALIPER_FIFO_PATH";
+        if let Some(path) = std::env::var_os(FIFO_PATH) {
+            let result = open_regular_model_file(
+                Path::new(&path),
+                "open failed",
+                "metadata failed",
+                "not a regular file",
+            );
+            assert!(result.is_err());
+            return;
+        }
+
+        let unique = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .unwrap()
+            .as_nanos();
+        let mut directory = std::env::current_exe()
+            .unwrap()
+            .parent()
+            .unwrap()
+            .to_path_buf();
+        directory.push(format!("nodecaliper-fifo-{}-{unique}", std::process::id()));
+        std::fs::create_dir(&directory).unwrap();
+        let fifo = directory.join("model.gguf");
+        let _cleanup = RemoveOnDrop {
+            path: fifo.clone(),
+            remove_parent_directory: true,
+        };
+        let encoded = CString::new(fifo.as_os_str().as_bytes()).unwrap();
+        assert_eq!(unsafe { libc::mkfifo(encoded.as_ptr(), 0o600) }, 0);
+
+        let executable = std::env::current_exe().unwrap();
+        let mut child = ChildGuard(
+            std::process::Command::new(executable)
+                .arg("--exact")
+                .arg("model::tests::fifo_open_is_nonblocking_before_regular_file_validation")
+                .arg("--nocapture")
+                .env(FIFO_PATH, &fifo)
+                .stdout(std::process::Stdio::null())
+                .stderr(std::process::Stdio::null())
+                .spawn()
+                .unwrap(),
+        );
+        let deadline = Instant::now() + Duration::from_secs(2);
+        let result = loop {
+            if let Some(status) = child.0.try_wait().unwrap() {
+                break status.success();
+            }
+            if Instant::now() >= deadline {
+                if let Some(status) = child.0.try_wait().unwrap() {
+                    break status.success();
+                }
+                let _ = child.0.kill();
+                let _ = child.0.wait();
+                break false;
+            }
+            std::thread::sleep(Duration::from_millis(10));
+        };
+
+        assert!(
+            result,
+            "opening a FIFO blocked or failed to reject its handle"
+        );
     }
 }

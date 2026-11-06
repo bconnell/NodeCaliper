@@ -2,8 +2,7 @@
 
 //! Bounded, read-only metadata discovery; never a complete model validation.
 
-use crate::model::{parse_gguf_header, ModelHeader};
-use std::fs::File;
+use crate::model::{open_regular_model_file, parse_gguf_header, ModelHeader};
 use std::io::Read;
 use std::path::Path;
 
@@ -215,13 +214,12 @@ pub fn summarize_file(path: &Path) -> Result<Summary, &'static str> {
     if !selected.file_type().is_file() {
         return Err("selected model must be a regular file, not a link or device");
     }
-    let mut file = File::open(path).map_err(|_| "selected model cannot be opened")?;
-    let current = file
-        .metadata()
-        .map_err(|_| "selected model metadata is unavailable")?;
-    if !current.is_file() {
-        return Err("selected model is not a regular file");
-    }
+    let (mut file, current) = open_regular_model_file(
+        path,
+        "selected model cannot be opened",
+        "selected model metadata is unavailable",
+        "selected model is not a regular file",
+    )?;
     summarize_reader(&mut file, current.len())
 }
 
