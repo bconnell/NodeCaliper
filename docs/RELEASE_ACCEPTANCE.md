@@ -67,20 +67,13 @@ which laws apply to a particular user, jurisdiction, model or external runtime.
 
 ## Current project status — 2026-11-06
 
-The native Windows gate, source-package verification, extracted-package tests,
-and local installation passed on exact candidate
-`18c01201d7271ff27e5564c27ae9e04bc26d9289`. The full Linux gate, including the
-FIFO regression, passed on exact candidate
-`b76fc2c17841c6aba755b10639fb47b7a42587b9` in Ubuntu WSL2 from an ext4
-worktree. The Windows product source, scripts, and manifests are unchanged
-between those candidates, but the full Windows gate has not been rerun on
-`b76fc2c`. WSL2 execution is not bare-metal Linux hardware evidence. The MVP
-is still in development and is not release accepted: bare-metal Linux, real
-inference, representative constrained/shared-GPU measurements, held-out
-calibration, field-informed privacy requirements, license compatibility/legal
-review, and signed or broad distribution acceptance have not been completed.
-See [VALIDATION.md](VALIDATION.md) for exact proof scope. No public release or
-signature is claimed.
+Code candidate 21f7c14d942c6f44d649a636aa4b2caec731d1cd passed the native Windows PowerShell 5.1 gate: formatting, warning-free Clippy, 97 unit, 12 CLI integration and 5 text-quality tests, release build, two positive synthetic GGUF smokes and four negative controls. Exact executable evidence is in [VALIDATION.md](VALIDATION.md).
+
+The full Linux gate, including the FIFO regression, passed earlier on b76fc2c17841c6aba755b10639fb47b7a42587b9 in Ubuntu WSL2 from ext4. Current Rust product source, manifests, scripts and Git attributes match that Linux candidate, but later docs and text-quality tests changed; the full Linux gate has not run on 21f7c14. WSL2 is Linux user-space evidence, not independent bare-metal Linux hardware evidence. The UID 1000 mapping issue was avoided by using the existing root account and process-scoped Git settings; /mnt/c special-file limitations were avoided with ext4. No WSL accounts or system configuration were changed.
+
+Source-package verification, extracted-package tests and offline installation passed on earlier candidate 18c01201d7271ff27e5564c27ae9e04bc26d9289; they have not been repeated on 21f7c14.
+
+The native Windows reparse-point regression also remains unverified. The MVP remains in development and is not release accepted. Real inference, representative constrained/shared-GPU measurements, held-out calibration, field-informed privacy requirements, license compatibility/legal review and signed or broad distribution acceptance remain incomplete. No public release or signature is claimed.
 
 An unfinished feature remains documented as such. No screenshot, check mark
 or repository badge should imply broader support than the measured evidence.

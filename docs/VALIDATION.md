@@ -389,3 +389,10 @@ Future backend integrations require permission boundaries, timeout, bounded outp
 
 - Attempted `scripts/check.ps1` with native Windows PowerShell 5.1, `CARGO_NET_OFFLINE=true`, and one build job on clean `main` at `f8e15cb3f56c0139acefd338fb89c02834d51ecb`. The outer reading was 1.06 GiB free physical RAM, but the script's own immediate preflight observed less than its 1 GiB minimum and stopped at line 17.
 - The wrapper exited before Cargo. No formatting, Clippy, test, release-build, or smoke command ran. This is resource-blocked/NOT RUN, not a test failure. A post-attempt check found the checkout still clean on the same commit and no Cargo/Rust/NodeCaliper/Ollama/llama process.
+
+## Exact-current native Windows gate — 2026-11-06
+
+- Exact clean local main candidate 21f7c14d942c6f44d649a636aa4b2caec731d1cd passed powershell.exe -NoLogo -NoProfile -NonInteractive -File scripts/check.ps1 under Windows PowerShell 5.1 with rustc/Cargo 1.96.0. CARGO_NET_OFFLINE=true; outer preflight was 1.33 GiB free physical RAM, 8.15 GiB commit headroom and 93.93 GiB free on C:. The wrapper passed its own guards, used one Cargo job, and ran tests serially.
+- Formatting and Clippy with warnings denied passed. All 97 unit, 12 CLI integration and 5 text-quality tests passed (114 total). The release build passed; positive synthetic GGUF metadata/redaction and tensor-structure/payload-boundary smokes passed. Four negative controls passed: invalid header, invalid metadata source, invalid model structure source and excessive CPU iterations.
+- The release executable target/check/release/nodecaliper.exe is 522,240 bytes, SHA-256 C0C741FB817DF5164AB2F2C8E573005B40F003A2BDF39EF9007C326F2A96CC30. This establishes local native Windows code-gate and executable-smoke evidence on the exact candidate; it is not current package/install, Linux, inference or distribution proof.
+- The checkout remained clean on 21f7c14 after the gate. Post-gate capacity was 1.23 GiB free physical RAM and 8.09 GiB commit headroom. No selected model or inference runtime was opened or launched.
