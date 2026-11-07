@@ -132,6 +132,12 @@ On clean `main` at exact revision `aa7e70755c1d097d6fa08543913c422ce636c631` (tr
 
 An earlier clean-main attempt on `c307fca4578777c66ed25b5e3fee7319a32afdcb` (tree `c3313c103d884b86bafe99fce07ac32fcf17451c`) also exited 1 at the same preflight. Later readings were 0.87 GiB and 0.52 GiB free physical RAM; commit headroom was 5.12 GiB and free disk space was 86.6 GiB. No test stage ran. The full local gate remains incomplete.
 
+### Latest local Windows preflight and focused package suite 2026-11-07
+
+On clean, synchronized `main` at exact revision `0f461868cd99852e44842d9557272aa5f092b0e6` (tree `4b9d942673ab3f4a8b99bea14f2b0ffbf7de41aa`), the native PowerShell 5.1 command `powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\scripts\check.ps1` exited 1 at the initial physical-RAM guard. The starting measurement was 740110336 bytes (0.69 GiB), below the required 1 GiB. The wrapper stopped before Git/Rust identification, Cargo, test execution, build, or packaging. Afterward the checkout remained clean and synchronized, no Cargo or Rust compiler process remained, and free physical RAM measured 634122240 bytes. This invocation is a resource-blocked preflight, not a local gate pass.
+
+The bounded Python package archive suite was then run separately on this exact checkout with `CARGO_TARGET_DIR` scoped to the existing ordinary `target/check` directory: `python.exe -B -m unittest discover -s tests -p test_package_binary.py`. It ran 11 tests: 10 passed and the directory-symlink case was skipped because Windows did not grant symlink-creation privilege. The synthetic temporary fixtures were removed. This focused helper-suite result does not replace Rust tests or complete the local package extraction, installation, and executable-smoke gate; it does not prove the skipped local Windows symlink protection. The full local gate remains incomplete.
+
 ## Remaining release evidence
 
 Bare-metal Linux hardware and installation, execution of the Windows reparse-point test on the user's own machine, real inference with a suitable selected runtime/model pair, representative low-end and shared-GPU measurements, held-out local-first calibration, runtime privacy observation, legal/license clearance, signed distribution and release artifacts remain open. The repository has no published release. The MVP remains in development and is not release accepted.
