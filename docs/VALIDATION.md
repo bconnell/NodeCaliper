@@ -96,7 +96,7 @@ The hosted Ubuntu 24.04 x86_64 job `128370585018` passed formatting, warning-den
 
 The hosted Windows x64 / PowerShell 5.1 job `128370784884` passed formatting, warning-denied Clippy, release builds, 98 unit tests, 12 CLI integration tests, 5 text-quality tests, and all 10 focused Python package tests. The required Windows final-component reparse regression passed in both checkout and extracted-source runs. The Windows ZIP smoke package contained 50 files and all 41 license files; SHA-256 `99a827b0c37addbf99a5b371f57c64360f6b2d4ec46e85e795baa1da78acdcc9`.
 
-These are hosted Windows and Linux user-space results on the exact package source tree, not the local full gate or bare-metal Linux evidence. The current local full gate remains unrun because available physical RAM was 654.84 MiB, below its 1 GiB guard. The PR remains draft and unmerged; the generated validation packages were not uploaded or published.
+These are hosted Windows and Linux user-space results on the exact package source tree, not the local full gate or bare-metal Linux evidence. The current local full gate remains unrun because available physical RAM was 654.84 MiB, below its 1 GiB guard. At the time run `42362029925` completed for head `dd7226b7cd3003dcf0e2b991793cb4e195fd626f`, PR #12 was still draft and unmerged; the generated validation packages were not uploaded or published.
 
 ### PR #12 documentation-only head follow-up
 
@@ -115,6 +115,14 @@ The same focused suite passed under the installed Python 3.10 interpreter: 10 te
 On local Windows PowerShell 5.1, scripts/check.ps1 was attempted on exact local documentation candidate a84dc878689c1e240b265b5c087cfc8745c637af. The fresh starting measurement was 1.18 GiB free physical RAM and 11.79 GiB commit headroom, with one Cargo job. Formatting, warning-denied Clippy, 98 unit tests, 12 CLI integration tests, 5 text-quality tests, the release build, executable positive and negative smokes, and source-archive inspection passed. The 84-entry source archive contained all 41 third-party license files and had SHA-256 E9EF716A0FE991EC81671666B5B31A4ADD67958CF6F132BB4CB365A3507C9FEC. The focused Python package suite ran 10 tests: 9 passed and the directory-symlink case skipped because this account lacks symlink-creation privilege.
 
 At the package stage, scripts/check-package.ps1 stopped at its own 1 GiB free-physical-RAM guard before archive extraction and package smoke checks. scripts/check.ps1 exited 1. The local full gate was attempted but did not complete and is not a pass. A later low-cost follow-up reading on 2026-11-07 measured 0.975 GiB free physical RAM, still below the gate threshold. Hosted Windows/Linux results do not establish bare-metal Linux behavior, physical-host installation, real inference, signed or published distribution, older Linux baseline support, or third-party license clearance. No generated package was uploaded or published.
+
+### PR #12 merge and post-merge verification — 2026-11-07
+
+PR #12 merged into `main` as `a051f9a7e31edb21edc422cd806bf6de93f43247`, from validated head `33af196c87d34e325fe50334bc068ceb751ff404` and base `bd1b5eee28d3268e2826543eb907a5b5188d9a84`. The merged tree `032e541d3beb7163f4cc4cd5aac2dd8354916bda` exactly matches the validated PR head tree. GitHub Actions run [42405352650](https://github.com/bconnell/NodeCaliper/actions/runs/42405352650) passed the full Ubuntu 24.04 x86_64 and Windows Server 2022 x64 / PowerShell 5.1 repository and package-install gates on that exact head.
+
+The package now includes the local documents linked from its README and notices. The new `test_packaged_markdown_links_resolve_within_package` regression verifies that local Markdown links resolve within the staged package. After merge, local `main` at the merge commit ran `python -B -m unittest discover -s tests -p test_package_binary.py`: 11 tests, 10 passed and the directory-symlink case skipped because this Windows account lacks symlink-creation privilege. The hosted Windows gate requires and passes that assertion; the local skip is not evidence for it.
+
+The local full Windows gate remains incomplete. Its latest pre-build attempt in this sequence was on docs candidate `eec9c130975035bcdf8d41c0c7796fc079ce3bab`; the 1 GiB physical-memory guard stopped before build after readings of 0.956 and 0.946 GiB. This is not a full local-gate pass. The exact candidate did pass the hosted native Windows and Linux gates. No validation archive was published or signed.
 
 ## Remaining release evidence
 
