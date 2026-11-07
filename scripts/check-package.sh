@@ -186,8 +186,10 @@ if missing_licenses:
 provenance = json.loads((destination / ".cargo_vcs_info.json").read_text(encoding="utf-8"))
 if provenance.get("git", {}).get("sha1") != revision:
     raise SystemExit("Package provenance does not match the tested Git revision.")
-if provenance.get("git", {}).get("dirty") is not False:
-    raise SystemExit("Package provenance does not mark the source checkout clean.")
+# Cargo omits this optional field for clean packages; dirty packaging is not enabled.
+dirty = provenance.get("git", {}).get("dirty")
+if dirty not in (None, False):
+    raise SystemExit("Package provenance reports a dirty source checkout.")
 
 digest = hashlib.sha256(archive_path.read_bytes()).hexdigest()
 print(
