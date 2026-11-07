@@ -110,7 +110,11 @@ On local Windows, the default Python 3.13.15 interpreter ran `python -B tests/te
 
 The same focused suite passed under the installed Python 3.10 interpreter: 10 tests in 0.469 seconds, 9 passed and the same directory-symlink case skipped. Both Python files also parse with Python 3.8 grammar when checked using Python 3.10's AST parser. A Python 3.8 runtime is not installed, so execution on the documented minimum remains unverified.
 
-The local full gate remains unrun. The earlier 512 MiB reading and the later 727 MiB preflight on 2026-11-07 were both below the repository's 1 GiB physical-memory requirement. These hosted jobs do not establish bare-metal Linux behavior, physical-host installation, real inference, signed or published distribution, older Linux baseline support, or third-party license clearance. No generated package was uploaded or published.
+### Local Windows full-gate attempt — 2026-11-07
+
+On local Windows PowerShell 5.1, scripts/check.ps1 was attempted on exact local documentation candidate a84dc878689c1e240b265b5c087cfc8745c637af. The fresh starting measurement was 1.18 GiB free physical RAM and 11.79 GiB commit headroom, with one Cargo job. Formatting, warning-denied Clippy, 98 unit tests, 12 CLI integration tests, 5 text-quality tests, the release build, executable positive and negative smokes, and source-archive inspection passed. The 84-entry source archive contained all 41 third-party license files and had SHA-256 E9EF716A0FE991EC81671666B5B31A4ADD67958CF6F132BB4CB365A3507C9FEC. The focused Python package suite ran 10 tests: 9 passed and the directory-symlink case skipped because this account lacks symlink-creation privilege.
+
+At the package stage, scripts/check-package.ps1 stopped at its own 1 GiB free-physical-RAM guard before archive extraction and package smoke checks. scripts/check.ps1 exited 1. The local full gate was attempted but did not complete and is not a pass. A later low-cost follow-up reading on 2026-11-07 measured 0.975 GiB free physical RAM, still below the gate threshold. Hosted Windows/Linux results do not establish bare-metal Linux behavior, physical-host installation, real inference, signed or published distribution, older Linux baseline support, or third-party license clearance. No generated package was uploaded or published.
 
 ## Remaining release evidence
 
