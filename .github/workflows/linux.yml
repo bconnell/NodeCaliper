@@ -1,28 +1,21 @@
-name: Linux x86_64 quality gate
+name: Windows and Linux x86_64 release gates
 
 on:
-  push:
-    branches: [main]
-    paths:
-      - .gitattributes
-      - Cargo.lock
-      - Cargo.toml
-      - .github/workflows/linux.yml
-      - scripts/check.ps1
-      - scripts/check.sh
-      - scripts/check-package.sh
-      - src/**
-      - tests/**
   pull_request:
     branches: [main]
     paths:
       - .gitattributes
       - Cargo.lock
       - Cargo.toml
+      - LICENSE
+      - README.md
+      - THIRD-PARTY-NOTICES.md
       - .github/workflows/linux.yml
       - scripts/check.ps1
+      - scripts/check-package.ps1
       - scripts/check.sh
       - scripts/check-package.sh
+      - third-party-licenses/**
       - src/**
       - tests/**
   workflow_dispatch:
@@ -51,3 +44,23 @@ jobs:
         run: rustup toolchain install 1.96.0 --profile minimal --component clippy --component rustfmt
       - name: Run repository Linux gate and package install check
         run: sh scripts/check.sh
+
+  windows:
+    name: Windows x64 PowerShell 5.1
+    needs: linux
+    runs-on: windows-2022
+    timeout-minutes: 45
+    env:
+      RUSTUP_TOOLCHAIN: 1.96.0
+      CARGO_BUILD_JOBS: '1'
+    steps:
+      - name: Check out source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Install pinned Rust toolchain
+        shell: powershell
+        run: rustup toolchain install 1.96.0 --profile minimal --component clippy --component rustfmt
+      - name: Run repository Windows gate and package install check
+        shell: powershell
+        run: .\scripts\check.ps1
