@@ -167,4 +167,5 @@ if "$bin" cpu-probe --iterations 5000001 >/dev/null 2>&1; then
   exit 1
 fi
 
+sh scripts/check-package.sh
 echo "NodeCaliper local checks passed for this checkout."
