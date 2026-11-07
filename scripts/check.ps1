@@ -73,6 +73,23 @@ try {
         -not (Get-Command cargo -ErrorAction SilentlyContinue)) {
         throw 'Rust and Cargo are required for native validation.'
     }
+    $pythonCommand = Get-Command python.exe -ErrorAction SilentlyContinue
+    $pythonPrefix = @()
+    if ($null -eq $pythonCommand) {
+        $pythonCommand = Get-Command py.exe -ErrorAction SilentlyContinue
+        $pythonPrefix = @('-3')
+    }
+    if ($null -eq $pythonCommand) {
+        throw 'Python 3.8 or newer is required for bounded fixtures and native package validation.'
+    }
+    $pythonVersion = (& $pythonCommand.Source @pythonPrefix -c 'import sys; print(sys.version_info.major, sys.version_info.minor)').Trim()
+    if ($LASTEXITCODE -ne 0 -or
+        $pythonVersion -notmatch '^(?<major>[0-9]+) (?<minor>[0-9]+)$') {
+        throw 'Cannot verify the Python version required for native package validation.'
+    }
+    if ([int]$Matches.major -ne 3 -or [int]$Matches.minor -lt 8) {
+        throw 'Python 3.8 or newer is required for bounded fixtures and native package validation.'
+    }
     Write-Output "NodeCaliper source revision: $revision"
     $rustcDetails = @(& rustc -vV)
     if ($LASTEXITCODE -ne 0) { throw 'rustc identification failed.' }
@@ -83,6 +100,8 @@ try {
     $rustcDetails
     & cargo --version
     if ($LASTEXITCODE -ne 0) { throw 'Cargo identification failed.' }
+    & $pythonCommand.Source @pythonPrefix -B (Join-Path $repoRoot 'tests\test_package_binary.py')
+    if ($LASTEXITCODE -ne 0) { throw 'Native package archive regression tests failed.' }
 
 & cargo fmt --all -- --check
 if ($LASTEXITCODE -ne 0) { throw 'cargo fmt failed.' }
@@ -304,6 +323,10 @@ Assert-NativeRejection -Arguments 'cpu-probe --iterations 5000001' `
     -ExpectedError 'iterations must be between 1 and 5000000' -Case 'excessive CPU iterations'
 
 & (Join-Path $PSScriptRoot 'check-package.ps1') -Revision $revision -TargetDirectory $checkTargetDirectory
+
+$binaryPackageScript = Join-Path $PSScriptRoot 'package-binary.py'
+& $pythonCommand.Source @pythonPrefix $binaryPackageScript
+if ($LASTEXITCODE -ne 0) { throw 'Native binary package validation failed.' }
 
 Write-Output 'NodeCaliper local checks passed for this checkout.'
 

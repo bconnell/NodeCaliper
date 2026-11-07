@@ -19,6 +19,13 @@ Passing a build or source-level test alone is not sufficient.
 | User experience | Help and error messages correspond to real behavior; commands usable without privileged configuration |
 | Distribution | Native release binaries, launch smoke tests, license notices, reproducible build instructions and verified documentation |
 
+The local checks create a validation-only Windows ZIP or Linux TAR.GZ under
+`target/check/native-packages/`. They verify package contents and hashes,
+extract the archive, and smoke-test the extracted executable. This is an
+implementation of the package gate, not by itself a passed result or release
+approval. Archives are not uploaded or published. Third-party license
+clearance and supported Linux baseline evidence remain separate release gates.
+
 ## Windows and Linux local release gates
 
 1. Record the exact source revision, OS, CPU architecture and compiler version.
@@ -75,6 +82,10 @@ PR #10's corrected head `cc2ab2b67578c0d28df888c8304e06add6e82ed5` passed Window
 
 The earlier Linux full gate passed on documentation candidate `2096770b133064b882799535cdb5c5d35c85c2b6` in run [42327267785](https://github.com/bconnell/NodeCaliper/actions/runs/42327267785). It remains historical exact-candidate evidence.
 
-An earlier Ubuntu WSL2/ext4 run on `b76fc2c` passed the FIFO regression. It remains WSL2 Linux user-space evidence, distinct from the hosted Ubuntu run above and from bare-metal Linux. No signed installer, prebuilt release binary, or published release exists.
+An earlier Ubuntu WSL2/ext4 run on `b76fc2c` passed the FIFO regression. It remains WSL2 Linux user-space evidence, distinct from the hosted Ubuntu run above and from bare-metal Linux. No signed installer or published release exists. The validation archives are local gate outputs, not distributed binaries.
+
+PR #12's Windows and Linux package gates passed GitHub Actions run [42355539029](https://github.com/bconnell/NodeCaliper/actions/runs/42355539029) for generated merge candidate `2684a2e5982428fd5df3bd096f756d11c09aeaea` (base `bd1b5eee28d3268e2826543eb907a5b5188d9a84`, PR head `aa880b5d45fc2d4263855f16622f8316a09259d8`). The Windows x64 / PowerShell 5.1 and Ubuntu 24.04 x86_64 hosted jobs passed their native gates and validation-package checks. The exact test counts, package hashes and security-review boundary are in [validation evidence](VALIDATION.md). The local full gate was not run on this candidate because the physical-memory preflight was below 1 GiB. Hosted VM results do not establish bare-metal Linux hardware or local-gate completion. These checks do not publish or sign packages, clear third-party licenses, or establish a supported older Linux baseline.
+
+The documentation-only PR head `dd7226b7cd3003dcf0e2b991793cb4e195fd626f` passed both hosted jobs in run [42362029925](https://github.com/bconnell/NodeCaliper/actions/runs/42362029925). On local Windows, the full gate was attempted at exact local documentation candidate `a84dc878689c1e240b265b5c087cfc8745c637af`. The package stage stopped at its 1 GiB physical-memory safeguard before extraction and package smoke checks, so the local gate is incomplete and not a pass. See the [exact local attempt evidence](VALIDATION.md#local-windows-full-gate-attempt-2026-11-07).
 
 Bare-metal Linux hardware and installation, real inference, representative constrained/shared-GPU measurements, held-out calibration, runtime privacy observation, complete security coverage, and legal/license clearance remain open. The MVP remains in development and is not release accepted.
