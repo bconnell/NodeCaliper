@@ -371,11 +371,16 @@ try {
             continue
         }
         $sourceRelative = if ($relative -eq 'Cargo.toml.orig') { 'Cargo.toml' } else { $relative }
-        $sourcePath = Join-Path $repoRoot $sourceRelative.Replace('/', '\')
-        $sourceHash = (Get-FileHash -LiteralPath $sourcePath -Algorithm SHA256).Hash
-        $packageHash = (Get-FileHash -LiteralPath $packagedPath -Algorithm SHA256).Hash
-        if ($sourceHash -ne $packageHash) {
-            throw 'A packaged source file differs from the clean checkout.'
+        $sourceBlob = (& git rev-parse --verify ('HEAD:' + $sourceRelative)).Trim()
+        if ($LASTEXITCODE -ne 0 -or $sourceBlob -notmatch '^[0-9a-f]{40}$') {
+            throw 'A packaged source file cannot be matched to a committed Git blob.'
+        }
+        $packageBlob = (& git hash-object ('--path=' + $sourceRelative) -- $packagedPath).Trim()
+        if ($LASTEXITCODE -ne 0 -or $packageBlob -notmatch '^[0-9a-f]{40}$') {
+            throw 'A packaged source file could not be hashed with Git clean filters.'
+        }
+        if ($sourceBlob -ne $packageBlob) {
+            throw ("Packaged source file '{0}' differs from its committed Git content." -f $relative)
         }
     }
 
