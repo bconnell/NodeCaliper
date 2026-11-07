@@ -369,7 +369,7 @@ def run_smokes(executable: Path, package_root: Path, version: str) -> None:
         raise PackageError("Extracted executable returned invalid smoke JSON.") from exc
 
     invalid_model = package_root / ".nodecaliper-invalid-header.gguf"
-    invalid_model.write_bytes(b"not a GGUF model")
+    invalid_model.write_bytes(b"NOTG" + bytes(20))
     try:
         try:
             result = subprocess.run(
@@ -387,10 +387,12 @@ def run_smokes(executable: Path, package_root: Path, version: str) -> None:
             )
         except (OSError, subprocess.TimeoutExpired) as exc:
             raise PackageError("Packaged negative-control launch exceeded its bound.") from exc
-        if result.returncode != 2 or "unsupported model header" not in (
-            result.stdout + result.stderr
-        ).lower():
-            raise PackageError("Extracted executable accepted an invalid GGUF header.")
+        diagnostic_match = "unsupported model header" in (result.stdout + result.stderr).lower()
+        if result.returncode != 2 or not diagnostic_match:
+            raise PackageError(
+                "Packaged invalid-header control mismatch "
+                f"(exit={result.returncode}, expected=2, diagnostic_match={diagnostic_match})."
+            )
     finally:
         invalid_model.unlink(missing_ok=True)
 
