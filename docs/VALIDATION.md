@@ -126,7 +126,9 @@ The local full Windows gate remains incomplete. A prior pre-build attempt in thi
 
 ### Post-merge main Windows full-gate attempt — 2026-11-07
 
-On clean `main` at exact revision `c307fca4578777c66ed25b5e3fee7319a32afdcb` (tree `c3313c103d884b86bafe99fce07ac32fcf17451c`), `scripts/check.ps1` was invoked through native Windows PowerShell 5.1. It exited 1 at the required 1 GiB available-physical-RAM preflight. Subsequent readings were 0.87 GiB and then 0.52 GiB; commit headroom was 5.12 GiB and free disk space was 86.6 GiB. No formatting, Cargo, test, build, or executable-smoke stage ran. `git diff --check` passed and the checkout remained clean at the same revision. This is an environment-blocked attempt, not a local gate pass.
+On clean `main` at exact revision `aa7e70755c1d097d6fa08543913c422ce636c631` (tree `a164693b32da67cef8e24b81270fe819b2fe94b3`), `scripts/check.ps1` was retried through native Windows PowerShell 5.1. It exited 1 at the required 1 GiB available-physical-RAM preflight with 0.67 GiB free physical RAM, 8.51 GiB commit headroom, and 86.4 GiB free disk space; no Cargo or Rust compiler process was active. No formatting, Cargo, test, build, packaging, or executable-smoke stage ran. This is an environment-blocked attempt, not a local gate pass. The subsequent `926d6beb6a846d00ff0b37012584aae0e066f1d6` change is documentation-only; the full gate has not been rerun on that exact documentation revision.
+
+An earlier clean-main attempt on `c307fca4578777c66ed25b5e3fee7319a32afdcb` (tree `c3313c103d884b86bafe99fce07ac32fcf17451c`) also exited 1 at the same preflight. Later readings were 0.87 GiB and 0.52 GiB free physical RAM; commit headroom was 5.12 GiB and free disk space was 86.6 GiB. No test stage ran. The full local gate remains incomplete.
 
 ## Remaining release evidence
 
