@@ -72,6 +72,18 @@ The README first-run commands were exercised with the installed executable on do
 
 A point-in-time OSV batch query on 2026-11-07 covered all 23 locked registry package versions from `Cargo.lock` blob `5842a89d369c6c5a2da158b6ff3d9ca72fb81c76`; it returned 23 result items, no vulnerability records and no pagination tokens. A current crates.io metadata query returned declared license fields for all 23 exact versions. The [dependency source audit](DEPENDENCY-LICENSE-AUDIT.md) records this evidence and the target-specific qualification. These lookups do not replace a dedicated scanner, continuous monitoring, legal review or license clearance.
 
+## PR #12 native binary package checks
+
+GitHub Actions run [42355539029](https://github.com/bconnell/NodeCaliper/actions/runs/42355539029) passed both native OS jobs for PR #12. The jobs tested generated merge candidate `2684a2e5982428fd5df3bd096f756d11c09aeaea`, whose parents are base `bd1b5eee28d3268e2826543eb907a5b5188d9a84` and PR head `aa880b5d45fc2d4263855f16622f8316a09259d8`; the candidate tree is `6e00847f87514403933999c5d8fc013b9809a357`.
+
+The GitHub-hosted Ubuntu 24.04 x86_64 job (job `128352706846`) passed formatting, warning-denied Clippy, the release build, 95 unit tests, 12 CLI integration tests and 5 text-quality tests. Its 84-entry source archive contained all 41 third-party license files and had SHA-256 `64348e1a73c6250e3b85c9860b9c4bc32b3408d997a0abf2a0014310348e17db`. The native Linux TAR.GZ smoke package contained 50 files, including all 41 third-party license files, and had SHA-256 `c6bacc87f25fabdbed5c56e9b734dbce24112c6e0f95966188d04352b4767907`.
+
+The GitHub-hosted Windows x64 / PowerShell 5.1 job (job `128352918388`) passed formatting, warning-denied Clippy, the release build, 98 unit tests, 12 CLI integration tests and 5 text-quality tests. Extracted-source tests, offline installation and installed-executable positive and negative smokes passed. Its 84-file source archive contained all 41 third-party license files, was 124,471 bytes, and had SHA-256 `0B7D89806C5192204AB32A2525509B2895639C818C8FD33F822969397E6482EC`. The native Windows ZIP smoke package contained 50 files, including all 41 third-party license files, and had SHA-256 `0f5c4f7382d0e3bafec9f9977a295254da4b0525ef36b4e6cabc118d59b2835c`.
+
+These are hosted Windows and Linux user-space results for the identified merge candidate. They do not establish the local full gate on this candidate, bare-metal Linux behavior, physical-host installation, or a published release. The local gate was not run because the available physical memory was below its 1 GiB preflight. The generated packages are validation outputs only; no package was uploaded or published. Third-party license clearance and older Linux baseline support remain unresolved.
+
+The PR #12 diff from `bd1b5ee` to `aa880b5` also received complete source-review coverage with zero candidate findings. This was source review, not SAST, a dedicated secret or dependency scan, or executable security testing. The separately documented model/runtime path-replacement race remains open.
+
 ## Remaining release evidence
 
 Bare-metal Linux hardware and installation, execution of the Windows reparse-point test on the user's own machine, real inference with a suitable selected runtime/model pair, representative low-end and shared-GPU measurements, held-out local-first calibration, runtime privacy observation, legal/license clearance, signed distribution and release artifacts remain open. The repository has no published release. The MVP remains in development and is not release accepted.
