@@ -18,9 +18,9 @@ Both gates enforce their memory, commit-headroom and disk preflights, use one Ca
 
 ## Native Windows x64 code gate
 
-Exact code/test candidate `21f7c14d942c6f44d649a636aa4b2caec731d1cd` passed `scripts/check.ps1` under Windows PowerShell 5.1 with Rust/Cargo 1.96.0. Formatting, warning-denied Clippy, 97 unit tests, 12 CLI integration tests, 5 text-quality tests, and the locked release build passed. Positive synthetic GGUF metadata/redaction and tensor-structure checks passed, as did four negative controls.
+Earlier exact code/test candidate `21f7c14d942c6f44d649a636aa4b2caec731d1cd` passed `scripts/check.ps1` under Windows PowerShell 5.1 with Rust/Cargo 1.96.0. Formatting, warning-denied Clippy, 97 unit tests, 12 CLI integration tests, 5 text-quality tests, and the locked release build passed. Positive synthetic GGUF metadata/redaction and tensor-structure checks passed, as did four negative controls.
 
-The release executable was 522,240 bytes, SHA-256 `C0C741FB817DF5164AB2F2C8E573005B40F003A2BDF39EF9007C326F2A96CC30`. The Rust source, tests, manifests and gate scripts remain unchanged through code/test candidate `e58a84d`; the full native Windows gate has not been rerun on later main commits.
+The release executable was 522,240 bytes, SHA-256 `C0C741FB817DF5164AB2F2C8E573005B40F003A2BDF39EF9007C326F2A96CC30`. A later full Windows gate passed on corrected PR #10 candidate `c7da841d0eba398582762ded857d4159654147fe`, merged as `1d32d9968ce965be5956c40e8989c9636be6c20d`; exact run details are below. The two subsequent `main` commits `191610c` and `e6b47e2` contain documentation changes only. No full gate was rerun on those documentation-only commits; the Rust source, tests, manifests and gate scripts are unchanged from the tested merge commit.
 
 ## Linux x86_64 full gate
 
