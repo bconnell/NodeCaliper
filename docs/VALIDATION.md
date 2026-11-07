@@ -86,6 +86,18 @@ These are hosted Windows and Linux user-space results for the identified merge c
 
 The PR #12 diff from `bd1b5ee` to `aa880b5` also received complete source-review coverage with zero candidate findings. This was source review, not SAST, a dedicated secret or dependency scan, or executable security testing. The separately documented model/runtime path-replacement race remains open.
 
+### PR #12 release-directory redirection follow-up
+
+Source review found that a reparse point at `target/check/release` could redirect the package gate to a different executable outside its build directory. The package validator now rejects a linked release directory and verifies that the resolved executable remains inside the regular Cargo release directory before launch. Regression `test_release_directory_link_cannot_redirect_executable_launch` checks that the redirected executable is never invoked. The local Windows run of the focused Python suite passed 9 tests and skipped this symlink case because the account lacked symlink-creation privilege; no local pass is claimed for that case.
+
+GitHub Actions run [42361470630](https://github.com/bconnell/NodeCaliper/actions/runs/42361470630) passed both platform jobs for generated merge candidate `4214311ed6751381efeb10cfe26d8540431188f7`, with parents base `bd1b5eee28d3268e2826543eb907a5b5188d9a84` and PR head `37ed3ee1c8a664c7fe71e5ceca06fb1123066511`. Its tree is `0eb7f8b426f04207a3b53fc6266ec5d5967999ea`, identical to the PR head tree.
+
+The hosted Ubuntu 24.04 x86_64 job `128370585018` passed formatting, warning-denied Clippy, release builds, 95 unit tests, 12 CLI integration tests, 5 text-quality tests, and all 10 focused Python package tests. The FIFO nonblocking and Linux `PR_SET_NO_NEW_PRIVS` regressions passed in both the checkout and extracted-source test runs. Source archive `nodecaliper-0.1.0.crate` contained 84 entries and all 41 third-party license files; SHA-256 `2d6179780d4cb30b63f9266d51135c9a3d2f1bfa968df503ee37dedcd82bc32b`. The Linux TAR.GZ smoke package contained 50 files and all 41 license files; SHA-256 `ce26b743a77ac47108ff0ade969eae668015c3b41d3b22c61da75897ca86d902`.
+
+The hosted Windows x64 / PowerShell 5.1 job `128370784884` passed formatting, warning-denied Clippy, release builds, 98 unit tests, 12 CLI integration tests, 5 text-quality tests, and all 10 focused Python package tests. The required Windows final-component reparse regression passed in both checkout and extracted-source runs. The Windows ZIP smoke package contained 50 files and all 41 license files; SHA-256 `99a827b0c37addbf99a5b371f57c64360f6b2d4ec46e85e795baa1da78acdcc9`.
+
+These are hosted Windows and Linux user-space results on the exact package source tree, not the local full gate or bare-metal Linux evidence. The current local full gate remains unrun because available physical RAM was 654.84 MiB, below its 1 GiB guard. The PR remains draft and unmerged; the generated validation packages were not uploaded or published.
+
 ## Remaining release evidence
 
 Bare-metal Linux hardware and installation, execution of the Windows reparse-point test on the user's own machine, real inference with a suitable selected runtime/model pair, representative low-end and shared-GPU measurements, held-out local-first calibration, runtime privacy observation, legal/license clearance, signed distribution and release artifacts remain open. The repository has no published release. The MVP remains in development and is not release accepted.
