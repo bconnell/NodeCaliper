@@ -254,6 +254,54 @@ mod tests {
         assert_eq!(contents, b"regular model file");
     }
 
+    #[cfg(windows)]
+    #[test]
+    fn safe_model_open_rejects_a_final_component_reparse_point() {
+        use std::os::windows::fs::symlink_file;
+        use std::time::{SystemTime, UNIX_EPOCH};
+
+        let unique = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .unwrap()
+            .as_nanos();
+        let mut target_path = std::env::current_exe()
+            .unwrap()
+            .parent()
+            .unwrap()
+            .to_path_buf();
+        let prefix = format!("nodecaliper-reparse-{}-{unique}", std::process::id());
+        target_path.push(format!("{prefix}-target.gguf"));
+        let mut link_path = target_path.clone();
+        link_path.set_file_name(format!("{prefix}-link.gguf"));
+
+        let mut target = std::fs::OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .open(&target_path)
+            .unwrap();
+        let _target_cleanup = RemoveOnDrop {
+            path: target_path.clone(),
+            remove_parent_directory: false,
+        };
+        target.write_all(b"regular model file").unwrap();
+        drop(target);
+
+        symlink_file(&target_path, &link_path)
+            .expect("the Windows test runner must support unprivileged file symlinks");
+        let _link_cleanup = RemoveOnDrop {
+            path: link_path.clone(),
+            remove_parent_directory: false,
+        };
+
+        let result = open_regular_model_file(
+            &link_path,
+            "open failed",
+            "metadata failed",
+            "not a regular file",
+        );
+        assert_eq!(result.err(), Some("not a regular file"));
+    }
+
     #[cfg(unix)]
     #[test]
     fn fifo_open_is_nonblocking_before_regular_file_validation() {
