@@ -122,7 +122,11 @@ PR #12 merged into `main` as `a051f9a7e31edb21edc422cd806bf6de93f43247`, from va
 
 The package now includes the local documents linked from its README and notices. The new `test_packaged_markdown_links_resolve_within_package` regression verifies that local Markdown links resolve within the staged package. After merge, local `main` at the merge commit ran `python -B -m unittest discover -s tests -p test_package_binary.py`: 11 tests, 10 passed and the directory-symlink case skipped because this Windows account lacks symlink-creation privilege. The hosted Windows gate requires and passes that assertion; the local skip is not evidence for it.
 
-The local full Windows gate remains incomplete. Its latest pre-build attempt in this sequence was on docs candidate `eec9c130975035bcdf8d41c0c7796fc079ce3bab`; the 1 GiB physical-memory guard stopped before build after readings of 0.956 and 0.946 GiB. This is not a full local-gate pass. The exact candidate did pass the hosted native Windows and Linux gates. No validation archive was published or signed.
+The local full Windows gate remains incomplete. A prior pre-build attempt in this sequence was on docs candidate `eec9c130975035bcdf8d41c0c7796fc079ce3bab`; the 1 GiB physical-memory guard stopped before build after readings of 0.956 and 0.946 GiB. This is not a full local-gate pass. The exact candidate did pass the hosted native Windows and Linux gates. No validation archive was published or signed.
+
+### Post-merge main Windows full-gate attempt — 2026-11-07
+
+On clean `main` at exact revision `c307fca4578777c66ed25b5e3fee7319a32afdcb` (tree `c3313c103d884b86bafe99fce07ac32fcf17451c`), `scripts/check.ps1` was invoked through native Windows PowerShell 5.1. It exited 1 at the required 1 GiB available-physical-RAM preflight. Subsequent readings were 0.87 GiB and then 0.52 GiB; commit headroom was 5.12 GiB and free disk space was 86.6 GiB. No formatting, Cargo, test, build, or executable-smoke stage ran. `git diff --check` passed and the checkout remained clean at the same revision. This is an environment-blocked attempt, not a local gate pass.
 
 ## Remaining release evidence
 
