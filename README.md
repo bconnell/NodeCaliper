@@ -31,7 +31,11 @@ Cargo places the executable in `%USERPROFILE%\.cargo\bin` on Windows or `~/.carg
     nodecaliper inspect --json
     nodecaliper evaluate --model-bytes 4294967296 --json
 
-The example estimate uses a supplied byte count; it does not inspect a model or verify that a runtime can load it. The current native Windows code gate passed on `21f7c14`; source-package installation was verified separately on `18c0120`. The Linux full check passed on `b76fc2c` in Ubuntu WSL2 from ext4, and an extracted source package installed under WSL2 on `3a37057`. The exact current documentation/test revision has not had a Linux gate; bare-metal Linux support and installation remain unverified. See [validation evidence](docs/VALIDATION.md).
+The example estimate uses a supplied byte count; it does not inspect a model or verify that a runtime can load it.
+
+The native Windows PowerShell 5.1 gate passed on code/test candidate `21f7c14` (97 unit, 12 CLI integration, and 5 text-quality tests, plus formatting, Clippy, release build, and synthetic smoke checks). Its Rust source, tests, manifests, and check scripts remain unchanged at current main `e58a84d`; the Windows full gate has not been rerun on that later commit.
+
+The Linux full gate passed on exact commit `e58a84d` in GitHub-hosted Ubuntu 24.04 x86_64 [run #2](https://github.com/bconnell/NodeCaliper/actions/runs/42325869179): 95 unit, 12 CLI integration, and 5 text-quality tests, formatting, warning-denied Clippy, a release build, and synthetic smoke checks including the FIFO regression. This is hosted Linux VM evidence, not bare-metal hardware evidence. Earlier Ubuntu WSL2/ext4 and source-package installation evidence remains tied to its recorded candidates. Bare-metal Linux hardware validation and installation on a physical Linux host remain unverified. See [validation evidence](docs/VALIDATION.md).
 
 ## Build and run
 
