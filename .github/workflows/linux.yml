@@ -1,0 +1,51 @@
+name: Linux x86_64 quality gate
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - .gitattributes
+      - Cargo.lock
+      - Cargo.toml
+      - .github/workflows/linux.yml
+      - scripts/check.ps1
+      - scripts/check.sh
+      - src/**
+      - tests/**
+  pull_request:
+    branches: [main]
+    paths:
+      - .gitattributes
+      - Cargo.lock
+      - Cargo.toml
+      - .github/workflows/linux.yml
+      - scripts/check.ps1
+      - scripts/check.sh
+      - src/**
+      - tests/**
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: linux-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  linux:
+    name: Ubuntu 24.04 x86_64
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      RUSTUP_TOOLCHAIN: 1.96.0
+      CARGO_BUILD_JOBS: '1'
+    steps:
+      - name: Check out source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Install pinned Rust toolchain
+        run: rustup toolchain install 1.96.0 --profile minimal --component clippy --component rustfmt
+      - name: Run repository Linux gate
+        run: scripts/check.sh
