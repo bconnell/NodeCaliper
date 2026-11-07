@@ -54,6 +54,8 @@ PR #10 head `bc862a22e28c6f77ba6ed1d79fe5532fdc97c85b` passed hosted run [423426
 
 This verifies final-component file-symlink handling on a hosted Windows runner. It does not test parent-directory redirection, replacement by another regular file, or physical-hardware behavior; the model-file replacement race remains separate. The same run passed the serialized Ubuntu Linux gate, including the FIFO and `PR_SET_NO_NEW_PRIVS` regressions.
 
+On local Windows, the regression returns early only when symlink creation reports `ERROR_PRIVILEGE_NOT_HELD` (1314) and `NODECALIPER_REQUIRE_WINDOWS_SYMLINK_TEST` is unset. Other errors fail the test. The Windows CI job sets that variable to `1`, so missing symlink privilege cannot produce a passing gate without running the reparse assertion. A local early return is not evidence that reparse-point rejection passed.
+
 ## Source package and first-run demonstration
 
 On Windows candidate `18c01201d7271ff27e5564c27ae9e04bc26d9289`, offline Cargo source-package verification passed. The 78-file archive was 120,983 bytes, SHA-256 `0DE02A35106611060BE145575E77ABBEF8B09530BDE7D4CD92089EC3B52EF64C`, and included all 41 dependency license/notice files. The extracted package passed 97 unit, 12 CLI integration and 5 text-quality tests; offline installation and installed-executable smoke checks passed. This is source-package and Windows installation evidence, not a signed installer or published binary.
@@ -65,7 +67,7 @@ The README first-run commands were exercised with the installed executable on do
 - The Linux FIFO regression and `PR_SET_NO_NEW_PRIVS` child test passed in the hosted Linux gate. The earlier WSL2/ext4 gate also passed the FIFO regression.
 - Manual source review covered all 76 tracked files on code candidate `4661127`. A separate static security scan recorded partial coverage, one low-severity CWE-367 model-path replacement finding, six inherited follow-up surfaces and two deferred items. It is not complete security coverage.
 - The model-file replacement race remains: the benchmark validates a path before launch, and the selected runtime later reopens that path. `SECURITY.md` documents the boundary. No runtime-compatible, cross-platform mitigation has been verified.
-- Native Windows execution of the reparse-point regression remains unverified. No real runtime/model inference, GPU allocation, model compatibility or network-privacy observation was tested.
+- Execution of the reparse-point regression on the user's own Windows machine remains unverified; the recorded run used a hosted Windows Server 2022 runner. No real runtime/model inference, GPU allocation, model compatibility or network-privacy observation was tested.
 
 A point-in-time GitHub advisory query for the 23 locked registry packages on 2026-11-06 returned no matching advisories. This does not replace continuous monitoring, a complete dependency audit or license clearance. The dependency license inventory is dated 2026-10-26; target-specific distribution terms still need review.
 

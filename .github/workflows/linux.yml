@@ -53,6 +53,7 @@ jobs:
     env:
       RUSTUP_TOOLCHAIN: 1.96.0
       CARGO_BUILD_JOBS: '1'
+      NODECALIPER_REQUIRE_WINDOWS_SYMLINK_TEST: '1'
     steps:
       - name: Check out source
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
