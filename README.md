@@ -38,7 +38,7 @@ The example estimate uses a supplied byte count; it does not inspect a model or 
 | Target | Verified | Still unverified |
 | --- | --- | --- |
 | Windows x64 | Native PowerShell 5.1 full code gate on `21f7c14`; extracted source-package installation on `18c0120`. | Full native gate on current main, native reparse-point execution, signed installer or prebuilt release binary. |
-| Linux x86_64 | Full gate in a GitHub-hosted Ubuntu 24.04 x86_64 VM on documentation candidate `2096770`; earlier Ubuntu WSL2 using an ext4 worktree. | Bare-metal Linux validation, installation on a physical Linux host, and broader driver/GPU behavior. |
+| Linux x86_64 | Full gate plus extracted source-package tests, temporary installation and installed-executable smoke in a GitHub-hosted Ubuntu 24.04.5 x86_64 VM on PR test candidate `e343c97`; the tested tree matches merged main `db1feeb` ([run 42333987928](https://github.com/bconnell/NodeCaliper/actions/runs/42333987928)). Earlier Ubuntu WSL2 used an ext4 worktree. | Bare-metal Linux validation, installation on a physical Linux host, and broader driver/GPU behavior. |
 
 The current Linux result is hosted VM evidence and does not establish bare-metal Linux hardware behavior. Exact gate scope and candidate identities are in [validation evidence](docs/VALIDATION.md).
 ## Build and run
@@ -102,7 +102,7 @@ The core is written to compile on supported Rust targets, but OS-specific releas
 
 ## Project direction
 
-NodeCaliper is intended to become a practical, independently verifiable local AI capability assessment toolkit. The bounded GPU inventory has been exercised on native Windows. The full Linux gate has passed in GitHub-hosted Ubuntu 24.04 x86_64 and earlier in Ubuntu WSL2 using an ext4 worktree. Bare-metal Linux validation and installation on a physical Linux host remain open, along with real runtime/model acceptance, representative low-end/shared-GPU measurements, and uncertainty-aware predictions evaluated on held-out hardware.
+NodeCaliper is intended to become a practical, independently verifiable local AI capability assessment toolkit. The bounded GPU inventory has been exercised on native Windows. The full Linux gate and extracted source-package install check have passed in GitHub-hosted Ubuntu 24.04 x86_64; an earlier gate also ran in Ubuntu WSL2 using an ext4 worktree. Bare-metal Linux validation and installation on a physical Linux host remain open, along with real runtime/model acceptance, representative low-end/shared-GPU measurements, and uncertainty-aware predictions evaluated on held-out hardware.
 
 See [model format support](docs/MODEL_FORMATS.md), [release acceptance](docs/RELEASE_ACCEPTANCE.md), [roadmap](docs/ROADMAP.md), [architecture](docs/ARCHITECTURE.md), [privacy verification design](docs/PRIVACY_VERIFICATION.md), [security](SECURITY.md), and [contributing](CONTRIBUTING.md).
 
