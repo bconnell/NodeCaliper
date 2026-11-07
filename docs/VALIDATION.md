@@ -138,6 +138,10 @@ On clean, synchronized `main` at exact revision `0f461868cd99852e44842d9557272aa
 
 The bounded Python package archive suite was then run separately on this exact checkout with `CARGO_TARGET_DIR` scoped to the existing ordinary `target/check` directory: `python.exe -B -m unittest discover -s tests -p test_package_binary.py`. It ran 11 tests: 10 passed and the directory-symlink case was skipped because Windows did not grant symlink-creation privilege. The synthetic temporary fixtures were removed. This focused helper-suite result does not replace Rust tests or complete the local package extraction, installation, and executable-smoke gate; it does not prove the skipped local Windows symlink protection. The full local gate remains incomplete.
 
+### Windows quick CLI demonstration 2026-11-07
+
+The existing Windows release executable previously built from source at `5b8446c86556bf558b1d354524198c5138b0399e` was run after confirming that `src/`, `tests/`, `Cargo.toml`, and `Cargo.lock` match current `main` at `20ddbc25c7ebf5ff6e6867a3fa0d9bba1fc7419d`. All four commands in [the quick demonstration](DEMO.md) exited successfully: `--version` reported NodeCaliper 0.1.0; `inspect --json` returned parseable JSON; `evaluate --model-bytes 4294967296 --json` returned `memory_budget_estimate`; and `cpu-probe --iterations 10000 --json` returned `cpu_integer_probe`. The hardware JSON was not saved or published. No model or inference runtime was opened. This confirms the short CLI demonstration on Windows; it does not complete the full local gate or real-inference acceptance.
+
 ## Remaining release evidence
 
 Bare-metal Linux hardware and installation, execution of the Windows reparse-point test on the user's own machine, real inference with a suitable selected runtime/model pair, representative low-end and shared-GPU measurements, held-out local-first calibration, runtime privacy observation, legal/license clearance, signed distribution and release artifacts remain open. The repository has no published release. The MVP remains in development and is not release accepted.
