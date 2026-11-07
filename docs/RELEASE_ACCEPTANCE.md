@@ -19,6 +19,13 @@ Passing a build or source-level test alone is not sufficient.
 | User experience | Help and error messages correspond to real behavior; commands usable without privileged configuration |
 | Distribution | Native release binaries, launch smoke tests, license notices, reproducible build instructions and verified documentation |
 
+The local checks create a validation-only Windows ZIP or Linux TAR.GZ under
+`target/check/native-packages/`. They verify package contents and hashes,
+extract the archive, and smoke-test the extracted executable. This is an
+implementation of the package gate, not by itself a passed result or release
+approval. Archives are not uploaded or published. Third-party license
+clearance and supported Linux baseline evidence remain separate release gates.
+
 ## Windows and Linux local release gates
 
 1. Record the exact source revision, OS, CPU architecture and compiler version.
@@ -75,6 +82,6 @@ PR #10's corrected head `cc2ab2b67578c0d28df888c8304e06add6e82ed5` passed Window
 
 The earlier Linux full gate passed on documentation candidate `2096770b133064b882799535cdb5c5d35c85c2b6` in run [42327267785](https://github.com/bconnell/NodeCaliper/actions/runs/42327267785). It remains historical exact-candidate evidence.
 
-An earlier Ubuntu WSL2/ext4 run on `b76fc2c` passed the FIFO regression. It remains WSL2 Linux user-space evidence, distinct from the hosted Ubuntu run above and from bare-metal Linux. No signed installer, prebuilt release binary, or published release exists.
+An earlier Ubuntu WSL2/ext4 run on `b76fc2c` passed the FIFO regression. It remains WSL2 Linux user-space evidence, distinct from the hosted Ubuntu run above and from bare-metal Linux. No signed installer or published release exists. The validation archives are local gate outputs, not distributed binaries.
 
 Bare-metal Linux hardware and installation, real inference, representative constrained/shared-GPU measurements, held-out calibration, runtime privacy observation, complete security coverage, and legal/license clearance remain open. The MVP remains in development and is not release accepted.

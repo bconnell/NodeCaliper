@@ -33,6 +33,8 @@ Cargo places the executable in `%USERPROFILE%\.cargo\bin` on Windows or `~/.carg
 
 The example estimate uses a supplied byte count; it does not inspect a model or verify that a runtime can load it.
 
+The complete platform check also builds a validation-only native archive, verifies its license files and hashes, extracts it, and launches the packaged executable. Local gate archives remain under the ignored `target/check/native-packages/` directory. GitHub Actions does not upload or retain them as workflow artifacts. See [installation and package details](docs/INSTALLATION.md).
+
 ## Platform validation status
 
 | Target | Verified | Still unverified |
@@ -66,7 +68,7 @@ The model-validate command checks all declared metadata entries and tensor-table
 
 These inspection commands do not load a model. The filename extension does not imply support for its contents. An available-memory result is only a point-in-time operating-system estimate.
 
-The POSIX release-check script uses Python 3's standard library to build and inspect its temporary GGUF executable smoke fixture; it does not install Python packages.
+The Windows and POSIX release-check scripts require Python 3.8 or newer for bounded fixtures and native package validation. They use only the Python standard library and install no Python packages.
 
 The benchmark command runs only after you explicitly select a local `llama-bench` executable and GGUF file. It uses fixed arguments, defaults to one CPU thread and zero GPU offload layers, accepts at most 1024 prompt tokens, 256 generated tokens, 5 repetitions, 64 threads, 256 requested GPU layers and 300 seconds, and captures at most 1 MiB from each output stream. It never installs a runtime or downloads a model. The preflight compares current available physical memory with model file size + 512 MiB overhead + 1024 MiB reserve; this estimate does not prove the runtime will fit. See the upstream [`llama-bench` output and timing documentation](https://github.com/ggml-org/llama.cpp/blob/master/tools/llama-bench/README.md).
 

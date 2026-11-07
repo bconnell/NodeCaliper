@@ -78,12 +78,17 @@ if ! command -v cargo >/dev/null 2>&1 || ! command -v rustc >/dev/null 2>&1; the
   exit 1
 fi
 if ! command -v python3 >/dev/null 2>&1; then
-  echo "Python 3 is required for the bounded GGUF executable smoke fixture." >&2
+  echo "Python 3.8 or newer is required for bounded fixtures and native package validation." >&2
+  exit 1
+fi
+if ! python3 -c 'import sys; raise SystemExit(0 if sys.version_info >= (3, 8) else 1)'; then
+  echo "Python 3.8 or newer is required for bounded fixtures and native package validation." >&2
   exit 1
 fi
 printf 'NodeCaliper source revision: %s\n' "$revision"
 rustc --version
 cargo --version
+python3 -B tests/test_package_binary.py
 
 cargo fmt --all -- --check
 cargo clippy --all-targets --locked -- -D warnings
@@ -168,4 +173,5 @@ if "$bin" cpu-probe --iterations 5000001 >/dev/null 2>&1; then
 fi
 
 sh scripts/check-package.sh
+python3 scripts/package-binary.py
 echo "NodeCaliper local checks passed for this checkout."
