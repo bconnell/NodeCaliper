@@ -15,7 +15,7 @@ Passing a build or source-level test alone is not sufficient.
 | Permissions | Opt-in owned-process launch, no unexpected downloads, child cleanup on timeout, no unrelated system or file changes |
 | Output | Versioned parseable JSON, private-path redaction, precise provenance and explicit observation/estimate distinction |
 | Minimum hardware | Evidence from systems with constrained RAM, integrated/shared graphics memory and limited storage; one heavyweight worker maximum; requested GPU layers alone are not device or memory evidence |
-| Security | Tested input and resource bounds, dependency and licensing review, negative controls, failure recovery, honest limits, and a disclosed model-path replacement boundary between preflight and launch |
+| Security | Tested input and resource bounds, dependency and licensing review, negative controls, failure recovery, honest limits, and disclosed model-path and runtime-executable replacement boundaries |
 | User experience | Help and error messages correspond to real behavior; commands usable without privileged configuration |
 | Distribution | Native release binaries, launch smoke tests, license notices, reproducible build instructions and verified documentation |
 
