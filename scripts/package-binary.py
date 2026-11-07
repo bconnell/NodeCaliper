@@ -112,6 +112,28 @@ def copy_bounded(source, destination: Path, expected_size: int, total: list[int]
         raise PackageError("Package member ended before its declared length.")
 
 
+def resolve_release_executable(target_dir: Path, executable_name: str) -> Path:
+    release_directory = target_dir / "release"
+    binary_path = release_directory / executable_name
+    try:
+        if is_reparse_or_link(release_directory) or not release_directory.is_dir():
+            raise PackageError("The Cargo release directory must be a regular directory.")
+        resolved_release = release_directory.resolve(strict=True)
+        if resolved_release.parent != target_dir:
+            raise PackageError("The Cargo release directory resolves outside its build target.")
+        if is_reparse_or_link(binary_path) or not binary_path.is_file():
+            raise PackageError("The expected regular release executable was not found.")
+        binary = binary_path.resolve(strict=True)
+        if binary.parent != resolved_release:
+            raise PackageError("The release executable resolves outside the Cargo release directory.")
+        binary_size = binary.stat().st_size
+        if binary_size <= 0 or binary_size > MAX_FILE_BYTES:
+            raise PackageError("The release executable is empty or exceeds the package bound.")
+    except (OSError, RuntimeError) as exc:
+        raise PackageError("The Cargo release executable could not be verified.") from exc
+    return binary
+
+
 def tracked_license_files(repo: Path) -> list[str]:
     try:
         result = subprocess.run(
@@ -449,14 +471,7 @@ def main() -> int:
     ).strip():
         raise PackageError("Native package validation requires a clean checkout.")
 
-    binary_path = target_dir / "release" / executable_name
-    if not binary_path.is_file() or is_reparse_or_link(binary_path):
-        raise PackageError("The expected regular release executable was not found.")
-    binary = binary_path.resolve(strict=True)
-    if binary.parent != (target_dir / "release").resolve(strict=True):
-        raise PackageError("Release executable resolved outside the Cargo release directory.")
-    if binary.stat().st_size <= 0 or binary.stat().st_size > MAX_FILE_BYTES:
-        raise PackageError("The release executable is empty or exceeds the package bound.")
+    binary = resolve_release_executable(target_dir, executable_name)
 
     version_text = run_checked([str(binary), "--version"], "Release executable version smoke", repo).strip()
     match = re.fullmatch(r"nodecaliper ([0-9]+\.[0-9]+\.[0-9]+(?:[-+][0-9A-Za-z.-]+)?)", version_text)

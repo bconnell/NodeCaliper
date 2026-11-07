@@ -14,6 +14,7 @@ import unittest
 import warnings
 import zipfile
 from pathlib import Path
+from unittest.mock import patch
 
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
@@ -53,6 +54,55 @@ class NativePackageArchiveTests(unittest.TestCase):
         self.archive_entries = {
             f"{PACKAGE_ROOT_NAME}/{relative}" for relative in self.relative_files
         }
+
+    def test_release_directory_link_cannot_redirect_executable_launch(self) -> None:
+        target_dir = self.root / "redirected-target"
+        target_dir.mkdir()
+        outside_release = self.root / "outside-release"
+        outside_release.mkdir()
+        executable_name = "nodecaliper.exe" if os.name == "nt" else "nodecaliper"
+        outside_binary = outside_release / executable_name
+        outside_binary.write_bytes(b"synthetic external executable")
+        release_link = target_dir / "release"
+        try:
+            release_link.symlink_to(outside_release, target_is_directory=True)
+        except (OSError, NotImplementedError):
+            if os.name == "nt" and os.environ.get("NODECALIPER_REQUIRE_WINDOWS_SYMLINK_TEST") != "1":
+                self.skipTest("Windows did not grant directory-symlink creation")
+            raise
+
+        expected_target = (
+            "x86_64-pc-windows-msvc" if os.name == "nt" else "x86_64-unknown-linux-gnu"
+        )
+        attempted_launches: list[Path] = []
+        original_run_checked = PACKAGE_API["run_checked"]
+
+        def record_launch(command, label, cwd, timeout=10):
+            if label == "Rust target identification":
+                return f"rustc\nhost: {expected_target}\n"
+            if label == "Rust version identification":
+                return "rustc 1.96.0"
+            if label == "Cargo version identification":
+                return "cargo 1.96.0"
+            if label == "Git revision identification":
+                return "a" * 40
+            if label == "Clean checkout verification":
+                return ""
+            if label == "Release executable version smoke":
+                attempted_launches.append(Path(command[0]).resolve())
+                raise PackageError("test stopped before running the redirected executable")
+            raise AssertionError(f"Unexpected package command: {label}")
+
+        PACKAGE_API["run_checked"] = record_launch
+        try:
+            with patch.dict(os.environ, {"CARGO_TARGET_DIR": str(target_dir)}):
+                with self.assertRaises(PackageError) as error:
+                    PACKAGE_API["main"]()
+        finally:
+            PACKAGE_API["run_checked"] = original_run_checked
+
+        self.assertEqual(attempted_launches, [])
+        self.assertIn("release directory", str(error.exception).lower())
 
     def test_source_stage_contains_required_documents_and_all_tracked_licenses(self) -> None:
         stage = self.root / "source-stage"
