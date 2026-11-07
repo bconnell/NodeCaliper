@@ -70,7 +70,7 @@ The README first-run commands were exercised with the installed executable on do
 - The scan was static source review only: it ran no build, tests, inference, SAST/static analyzer, dedicated secret scanner or network/dependency check. The dated advisory-query result below was not reverified during it. No simple cross-platform identity-pinning mitigation was verified; both path risks remain disclosed and unfixed.
 - The Linux FIFO and child-privilege regressions passed in hosted Linux validation, and the Windows final-component reparse test passed on a hosted Windows runner. Execution on the user's own Windows machine remains unverified. No real runtime/model inference, GPU allocation, model compatibility or network-privacy observation was tested.
 
-A point-in-time GitHub advisory query for the 23 locked registry packages on 2026-11-06 returned no matching advisories. This does not replace continuous monitoring, a complete dependency audit or license clearance. The dependency license inventory is dated 2026-10-26; target-specific distribution terms still need review.
+A point-in-time OSV batch query on 2026-11-07 covered all 23 locked registry package versions from `Cargo.lock` blob `5842a89d369c6c5a2da158b6ff3d9ca72fb81c76`; it returned 23 result items, no vulnerability records and no pagination tokens. A current crates.io metadata query returned declared license fields for all 23 exact versions. The [dependency source audit](DEPENDENCY-LICENSE-AUDIT.md) records this evidence and the target-specific qualification. These lookups do not replace a dedicated scanner, continuous monitoring, legal review or license clearance.
 
 ## Remaining release evidence
 
