@@ -29,10 +29,10 @@ Passing a build or source-level test alone is not sufficient.
 6. Verify README, command help, sample JSON, license, supported-platform matrix and test assertions.
 7. If a source, manifest, script, configuration or validation contract changes, rerun affected proof.
 
-GitHub Actions are additive when available; they do not replace native
-Windows and Linux release testing. The scripts in `scripts/` are the
-authoritative local entry points until their behavior is superseded
-by equally strong reviewed tooling.
+GitHub Actions can provide independent OS-native checks on hosted Windows
+and Linux runners. They do not establish bare-metal hardware behavior or
+replace the repository's local gates. Record the runner and exact candidate;
+the scripts in `scripts/` remain the authoritative local entry points.
 
 ## Later privacy verification
 
@@ -67,12 +67,12 @@ which laws apply to a particular user, jurisdiction, model or external runtime.
 
 ## Verified platform evidence
 
-The native Windows PowerShell 5.1 full gate passed on exact code/test candidate `21f7c14d942c6f44d649a636aa4b2caec731d1cd`: formatting, warning-denied Clippy, 97 unit, 12 CLI integration and 5 text-quality tests, locked release build, positive synthetic GGUF checks and four negative controls. Rust source, tests, manifests and gate scripts are unchanged through current code/test candidate `e58a84d`; a fresh full Windows gate on current main has not run.
+The latest Windows x64 PowerShell 5.1 gate passed on GitHub-hosted Windows Server 2022 in PR #9 run [42340358918](https://github.com/bconnell/NodeCaliper/actions/runs/42340358918). It tested merge candidate `7d0cbc5432fa4f5468d30aa6885f79cc696ed057` (head `1a1787a2cc9d835a079181dd2c1ddfa45472477f`, base `fc1c20a2f0c5502d53d7a6a5728d8b509269f7f4`): formatting, warning-denied Clippy, 97 unit tests, 12 CLI integration tests, 5 text-quality tests, the release build, and positive and negative executable controls passed. The 81-file source archive contained all 41 third-party license files; its size was 111,015 bytes and SHA-256 was `D7F94492CA97428B8ADD764B549C501E39A0F54EE9CB4ED6B9CF60824B095DEA`. Extracted-package tests, offline installation and installed-executable smokes passed. This is hosted Windows runner evidence, not physical hardware measurement.
 
-The latest Linux gate and extracted source-package installation passed in GitHub-hosted Ubuntu 24.04.5 x86_64 run [42333987928](https://github.com/bconnell/NodeCaliper/actions/runs/42333987928). The tested PR merge candidate `e343c97` has the same Git tree as merged main `db1feeb`. The gate passed formatting, warning-denied Clippy, release build, 95 unit, 12 CLI integration and 5 text-quality tests, synthetic positive/negative controls, the FIFO regression and the `PR_SET_NO_NEW_PRIVS` child test. The 80-entry source package included all 41 tracked third-party license files; extracted-source tests, temporary installation and installed-executable smokes passed. This is hosted Linux user-space and filesystem evidence, not bare-metal hardware or physical-host installation evidence. Details and archive hash are in [validation evidence](VALIDATION.md).
+The same PR #9 run passed the Linux x86_64 gate and extracted source-package installation on a GitHub-hosted Ubuntu 24.04.5 VM. It passed formatting, warning-denied Clippy, the release build, 95 unit tests, 12 CLI integration tests and 5 text-quality tests, plus executable controls, the FIFO regression and the `PR_SET_NO_NEW_PRIVS` child test. Extracted-package tests, temporary installation and installed-executable smokes passed. This is hosted Linux user-space and filesystem evidence, not bare-metal hardware or physical-host installation evidence. Exact candidates and artifact details are in [validation evidence](VALIDATION.md).
 
 The earlier Linux full gate passed on documentation candidate `2096770b133064b882799535cdb5c5d35c85c2b6` in run [42327267785](https://github.com/bconnell/NodeCaliper/actions/runs/42327267785). It remains historical exact-candidate evidence.
 
-An earlier Ubuntu WSL2/ext4 run on `b76fc2c` passed the FIFO regression. It remains WSL2 Linux user-space evidence. Windows source-package verification and offline installation passed on `18c0120`; they have not been repeated on the current documentation candidate. No signed installer, prebuilt release binary, or published release exists.
+An earlier Ubuntu WSL2/ext4 run on `b76fc2c` passed the FIFO regression. It remains WSL2 Linux user-space evidence, distinct from the hosted Ubuntu run above and from bare-metal Linux. No signed installer, prebuilt release binary, or published release exists.
 
 Native Windows reparse-point execution, bare-metal Linux hardware and installation, real inference, representative constrained/shared-GPU measurements, held-out calibration, runtime privacy observation, complete security coverage, and legal/license clearance remain open. The MVP remains in development and is not release accepted.
