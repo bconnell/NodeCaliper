@@ -38,7 +38,7 @@ The full Linux gate passed formatting, warning-denied Clippy, release build, 95 
 
 This verifies the source package and installed executable in a hosted Linux VM. It is not bare-metal Linux hardware evidence, installation on a physical Linux host, a signed installer or prebuilt release binary, or real inference evidence.
 
-## Latest cross-platform source-package candidate
+## PR #9 cross-platform source-package candidate
 
 GitHub Actions run [42340358918](https://github.com/bconnell/NodeCaliper/actions/runs/42340358918) completed successfully for PR #9. It tested generated merge candidate `7d0cbc5432fa4f5468d30aa6885f79cc696ed057`, combining PR head `1a1787a2cc9d835a079181dd2c1ddfa45472477f` with base `fc1c20a2f0c5502d53d7a6a5728d8b509269f7f4`. Both jobs checked out this candidate; the Linux job completed before Windows began.
 
@@ -46,7 +46,15 @@ The Ubuntu 24.04.5 x86_64 hosted VM passed formatting, warning-denied Clippy, th
 
 The Windows Server 2022 x64 hosted runner passed the PowerShell 5.1 gate: formatting, warning-denied Clippy, 97 unit tests, 12 CLI integration tests, 5 text-quality tests, the release build, and positive and negative executable controls. The 81-file source archive included all 41 third-party license files, was 111,015 bytes, and had SHA-256 `D7F94492CA97428B8ADD764B549C501E39A0F54EE9CB4ED6B9CF60824B095DEA`. Its provenance identified the tested merge candidate. The Windows package check compared package files through Git clean filters against the candidate's committed blobs, then passed extracted-package tests, offline installation and installed-executable smokes. These are hosted Windows runner results, not physical-hardware measurements.
 
-The first run had exposed a Windows line-ending mismatch in a raw byte comparison. The revised Git-blob identity check passed in the run above. Neither hosted job ran a real inference runtime/model pair, and these results do not establish bare-metal Linux behavior, native Windows reparse-point execution, or representative physical GPU performance.
+The first run had exposed a Windows line-ending mismatch in a raw byte comparison. The revised Git-blob identity check passed in the run above. Neither PR #9 hosted job ran a real inference runtime/model pair. Its Ubuntu result does not establish bare-metal Linux behavior, and its Windows job did not exercise reparse-point handling; PR #10 adds that regression below. These runs do not establish representative physical GPU performance.
+
+## Windows final-component reparse-point regression
+
+PR #10 head `bc862a22e28c6f77ba6ed1d79fe5532fdc97c85b` passed hosted run [42342603376](https://github.com/bconnell/NodeCaliper/actions/runs/42342603376), generated merge candidate `7503092fbc5097e7fb82a85a5605e46f1a85de19`. On Windows Server 2022 x64 / PowerShell 5.1, `model::tests::safe_model_open_rejects_a_final_component_reparse_point` passed in the checkout suite and again in the extracted source-package suite; both runs reported 98 unit tests passed. The test creates a disposable file symlink to a regular fixture and calls the handle-opening helper directly, verifying rejection of the final-component reparse handle. The Windows package contained 81 files and all 41 third-party license files; it was 111,887 bytes with SHA-256 `E604642EBD33F2BE19FF426F5A5887E4B4C5B4544A92BF8EDB7F87C917DB64C2`.
+
+This verifies final-component file-symlink handling on a hosted Windows runner. It does not test parent-directory redirection, replacement by another regular file, or physical-hardware behavior; the model-file replacement race remains separate. The same run passed the serialized Ubuntu Linux gate, including the FIFO and `PR_SET_NO_NEW_PRIVS` regressions.
+
+On local Windows, the regression returns early only when symlink creation reports `ERROR_PRIVILEGE_NOT_HELD` (1314) and `NODECALIPER_REQUIRE_WINDOWS_SYMLINK_TEST` is unset. Other errors fail the test. The Windows CI job sets that variable to `1`, so missing symlink privilege cannot produce a passing gate without running the reparse assertion. A local early return is not evidence that reparse-point rejection passed.
 
 ## Source package and first-run demonstration
 
@@ -59,7 +67,7 @@ The README first-run commands were exercised with the installed executable on do
 - The Linux FIFO regression and `PR_SET_NO_NEW_PRIVS` child test passed in the hosted Linux gate. The earlier WSL2/ext4 gate also passed the FIFO regression.
 - Manual source review covered all 76 tracked files on code candidate `4661127`. A separate static security scan recorded partial coverage, one low-severity CWE-367 model-path replacement finding, six inherited follow-up surfaces and two deferred items. It is not complete security coverage.
 - The model-file replacement race remains: the benchmark validates a path before launch, and the selected runtime later reopens that path. `SECURITY.md` documents the boundary. No runtime-compatible, cross-platform mitigation has been verified.
-- Native Windows execution of the reparse-point regression remains unverified. No real runtime/model inference, GPU allocation, model compatibility or network-privacy observation was tested.
+- Execution of the reparse-point regression on the user's own Windows machine remains unverified; the recorded run used a hosted Windows Server 2022 runner. No real runtime/model inference, GPU allocation, model compatibility or network-privacy observation was tested.
 
 A point-in-time GitHub advisory query for the 23 locked registry packages on 2026-11-06 returned no matching advisories. This does not replace continuous monitoring, a complete dependency audit or license clearance. The dependency license inventory is dated 2026-10-26; target-specific distribution terms still need review.
 
