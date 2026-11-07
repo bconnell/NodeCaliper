@@ -1,6 +1,6 @@
 # Controlled local inference measurement Implementation Plan
 
-> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
+*Historical implementation checklist. Completed items refer to their exact candidates; one native Linux-host check remains open. Current Linux evidence is recorded in [VALIDATION.md](../VALIDATION.md).*
 
 **Goal:** Add a bounded, opt-in `llama-bench` path that measures local GGUF prompt and generation performance while preserving process ownership and privacy limits.
 
@@ -8,7 +8,7 @@
 
 **Tech Stack:** Rust 2021, standard library, new `serde_json` and `ctrlc` dependencies, Windows PowerShell 5.1 validation gate, Linux process APIs behind `cfg`.
 
-**Spec:** `docs/superpowers/specs/2026-10-25-controlled-inference-design.md`
+**Spec:** `docs/design/controlled-inference.md`
 
 ## Global Constraints
 
@@ -101,8 +101,8 @@
 - [x] Confirm both local scripts run the all-target test suite serially with one Cargo build job; tests use only synthetic child processes and do not invoke an installed model runtime.
 - [x] Run `scripts/check.ps1` under Windows PowerShell 5.1 on clean candidate `00e8abe73c1eda22f7d3e17c14a0e0c5530f37a`; formatting, Clippy, 72 tests, release build, positive smoke, and three negative controls passed.
 - [x] On the Windows launch-order fix candidate, run formatting, Clippy with warnings denied, all-target tests serially, a locked release build, and the release executable smoke under Windows PowerShell 5.1. The smoke covered inspect/evaluate/CPU probe, GGUF summary redaction, and three negative controls.
-- [x] Run the complete native Windows `scripts/check.ps1` gate on a later exact code candidate with the 1 GiB preflight met. Exact candidate `84ab9aa0cbebbcaf211b92e347e96449b2907a3c` passed Windows PowerShell 5.1 and the full WSL2 Linux wrapper; evidence and resource snapshots are in `docs/VALIDATION.md`. The earlier `5803506` attempt stopped before Cargo at 0.53 GiB free RAM; that historical stop is superseded for this gate by the later exact-candidate runs.
-- [ ] Run the native Linux gate when a native Linux toolchain is available. WSL relay checks are not native Linux evidence.
+- [x] Run the complete native Windows `scripts/check.ps1` gate on a later exact code candidate with the 1 GiB preflight met. Exact candidate `84ab9aa0cbebbcaf211b92e347e96449b2907a3c` passed Windows PowerShell 5.1 and the full WSL2 Linux wrapper; evidence and resource snapshots are in `docs/VALIDATION.md`. An earlier attempt stopped at the configured resource preflight; a later exact-candidate pass superseded it for this gate.
+- [ ] Run native bare-metal Linux validation when an authorized host is available. Hosted Ubuntu and WSL2 results do not establish bare-metal hardware evidence.
 - [x] Complete the historical security diff scan from `4e8c02e` through `4bbeb332`; it reported four low-severity process-control findings on that historical candidate. The bounded cleanup, suspended Windows launch, and cancellation-order corrections were directly tested and are present in `5803506`.
 - [x] Independently review the exact corrective range `4bbeb332..5803506` across all seven changed files; no additional actionable issue was identified. The independent architecture review also found no actionable issue.
 - [x] Supersede the partial follow-up workbench scan `1a7a9d2f-1d9b-4f1c-81fb-d7c9347956ed` for current-source coverage. Its `4bbeb332..5803506` code range is an ancestor of the complete whole-repository scan at `39ed19c`; the later Linux privilege-boundary diff scan `837b5392-e35a-43d7-a165-82ea78664fac` covers the subsequent mitigation. The old scan artifact itself remains partial and is not represented as completed.

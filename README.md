@@ -33,10 +33,14 @@ Cargo places the executable in `%USERPROFILE%\.cargo\bin` on Windows or `~/.carg
 
 The example estimate uses a supplied byte count; it does not inspect a model or verify that a runtime can load it.
 
-The native Windows PowerShell 5.1 gate passed on code/test candidate `21f7c14` (97 unit, 12 CLI integration, and 5 text-quality tests, plus formatting, Clippy, release build, and synthetic smoke checks). Its Rust source, tests, manifests, and check scripts remain unchanged at current main `e58a84d`; the Windows full gate has not been rerun on that later commit.
+## Platform validation status
 
-The Linux full gate passed on exact commit `e58a84d` in GitHub-hosted Ubuntu 24.04 x86_64 [run #2](https://github.com/bconnell/NodeCaliper/actions/runs/42325869179): 95 unit, 12 CLI integration, and 5 text-quality tests, formatting, warning-denied Clippy, a release build, and synthetic smoke checks including the FIFO regression. This is hosted Linux VM evidence, not bare-metal hardware evidence. Earlier Ubuntu WSL2/ext4 and source-package installation evidence remains tied to its recorded candidates. Bare-metal Linux hardware validation and installation on a physical Linux host remain unverified. See [validation evidence](docs/VALIDATION.md).
+| Target | Verified | Still unverified |
+| --- | --- | --- |
+| Windows x64 | Native PowerShell 5.1 full code gate on `21f7c14`; extracted source-package installation on `18c0120`. | Full native gate on current main, native reparse-point execution, signed installer or prebuilt release binary. |
+| Linux x86_64 | Full gate in a GitHub-hosted Ubuntu 24.04 x86_64 VM on documentation candidate `2096770`; earlier Ubuntu WSL2 using an ext4 worktree. | Bare-metal Linux validation, installation on a physical Linux host, and broader driver/GPU behavior. |
 
+The current Linux result is hosted VM evidence and does not establish bare-metal Linux hardware behavior. Exact gate scope and candidate identities are in [validation evidence](docs/VALIDATION.md).
 ## Build and run
 
 Use Rust/Cargo 1.96.0 and rustfmt for the currently verified toolchain. Windows and Linux use the same Cargo command interface; see [validation evidence](docs/VALIDATION.md) for the proof scope on each platform.
@@ -98,7 +102,7 @@ The core is written to compile on supported Rust targets, but OS-specific releas
 
 ## Project direction
 
-NodeCaliper is intended to become a practical, independently verifiable local AI capability assessment toolkit. The bounded GPU inventory has been exercised on native Windows, and the Linux check has passed under Ubuntu WSL2 using an ext4 worktree. Bare-metal Linux validation and low-end systems evidence remain. Other remaining work includes real runtime/model acceptance, repeatable measurements on representative systems, and uncertainty-aware predictions calibrated against held-out hardware.
+NodeCaliper is intended to become a practical, independently verifiable local AI capability assessment toolkit. The bounded GPU inventory has been exercised on native Windows. The full Linux gate has passed in GitHub-hosted Ubuntu 24.04 x86_64 and earlier in Ubuntu WSL2 using an ext4 worktree. Bare-metal Linux validation and installation on a physical Linux host remain open, along with real runtime/model acceptance, representative low-end/shared-GPU measurements, and uncertainty-aware predictions evaluated on held-out hardware.
 
 See [model format support](docs/MODEL_FORMATS.md), [release acceptance](docs/RELEASE_ACCEPTANCE.md), [roadmap](docs/ROADMAP.md), [architecture](docs/ARCHITECTURE.md), [privacy verification design](docs/PRIVACY_VERIFICATION.md), [security](SECURITY.md), and [contributing](CONTRIBUTING.md).
 
