@@ -37,10 +37,10 @@ The example estimate uses a supplied byte count; it does not inspect a model or 
 
 | Target | Verified | Still unverified |
 | --- | --- | --- |
-| Windows x64 | Native PowerShell 5.1 full code gate on `21f7c14`; extracted source-package installation on `18c0120`. | Full native gate on current main, native reparse-point execution, signed installer or prebuilt release binary. |
-| Linux x86_64 | Full gate plus extracted source-package tests, temporary installation and installed-executable smoke in a GitHub-hosted Ubuntu 24.04.5 x86_64 VM on PR test candidate `e343c97`; the tested tree matches merged main `db1feeb` ([run 42333987928](https://github.com/bconnell/NodeCaliper/actions/runs/42333987928)). Earlier Ubuntu WSL2 used an ext4 worktree. | Bare-metal Linux validation, installation on a physical Linux host, and broader driver/GPU behavior. |
+| Windows x64 | Full PowerShell 5.1 gate plus source-package verification, extracted-package tests, offline installation and installed-executable smokes on GitHub-hosted Windows Server 2022 x64. Tested PR #9 merge candidate `7d0cbc5` from head `1a1787a` ([run 42340358918](https://github.com/bconnell/NodeCaliper/actions/runs/42340358918)). | Native Windows reparse-point execution, signed installer or prebuilt release binary. |
+| Linux x86_64 | Full gate plus extracted source-package tests, temporary installation and installed-executable smokes on a GitHub-hosted Ubuntu 24.04.5 x86_64 VM. Tested the same PR #9 merge candidate `7d0cbc5` ([run 42340358918](https://github.com/bconnell/NodeCaliper/actions/runs/42340358918)). Earlier Ubuntu WSL2 used an ext4 worktree. | Bare-metal Linux validation, installation on a physical Linux host, and broader driver/GPU behavior. |
 
-The current Linux result is hosted VM evidence and does not establish bare-metal Linux hardware behavior. Exact gate scope and candidate identities are in [validation evidence](docs/VALIDATION.md).
+Both results are hosted-runner evidence, not independent bare-metal hardware measurements. The Ubuntu result demonstrates Linux user-space and filesystem behavior but does not establish bare-metal Linux hardware behavior. Exact gate scope, test counts and candidate identities are in [validation evidence](docs/VALIDATION.md).
 ## Build and run
 
 Use Rust/Cargo 1.96.0 and rustfmt for the currently verified toolchain. Windows and Linux use the same Cargo command interface; see [validation evidence](docs/VALIDATION.md) for the proof scope on each platform.

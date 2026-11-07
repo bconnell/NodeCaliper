@@ -16,6 +16,10 @@ try {
     if ($null -eq $memory.FreePhysicalMemory -or $memory.FreePhysicalMemory -lt 1048576) {
         throw 'At least 1 GiB of available physical RAM is required.'
     }
+    if ($env:PROCESSOR_ARCHITECTURE -ne 'AMD64') {
+        throw 'The Windows release gate requires an AMD64 process architecture.'
+    }
+    Write-Output ("Windows OS: {0}; version {1}; architecture {2}; process architecture {3}" -f $memory.Caption, $memory.Version, $memory.OSArchitecture, $env:PROCESSOR_ARCHITECTURE)
     if ($null -eq $memory.FreeVirtualMemory -or $memory.FreeVirtualMemory -lt 1048576) {
         throw 'At least 1 GiB of available virtual memory is required.'
     }
@@ -70,8 +74,13 @@ try {
         throw 'Rust and Cargo are required for native validation.'
     }
     Write-Output "NodeCaliper source revision: $revision"
-    & rustc --version
+    $rustcDetails = @(& rustc -vV)
     if ($LASTEXITCODE -ne 0) { throw 'rustc identification failed.' }
+    $rustcHost = @($rustcDetails | Where-Object { $_ -like 'host: *' })
+    if ($rustcHost.Count -ne 1 -or $rustcHost[0] -ne 'host: x86_64-pc-windows-msvc') {
+        throw 'The Windows release gate requires the x86_64-pc-windows-msvc Rust host.'
+    }
+    $rustcDetails
     & cargo --version
     if ($LASTEXITCODE -ne 0) { throw 'Cargo identification failed.' }
 
@@ -293,6 +302,8 @@ Assert-NativeRejection -Arguments 'model-validate --file Cargo.toml --json' `
     -ExpectedError 'unsupported model header' -Case 'invalid model structure source'
 Assert-NativeRejection -Arguments 'cpu-probe --iterations 5000001' `
     -ExpectedError 'iterations must be between 1 and 5000000' -Case 'excessive CPU iterations'
+
+& (Join-Path $PSScriptRoot 'check-package.ps1') -Revision $revision -TargetDirectory $checkTargetDirectory
 
 Write-Output 'NodeCaliper local checks passed for this checkout.'
 
