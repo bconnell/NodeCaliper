@@ -129,6 +129,8 @@ def resolve_release_executable(target_dir: Path, executable_name: str) -> Path:
         binary_size = binary.stat().st_size
         if binary_size <= 0 or binary_size > MAX_FILE_BYTES:
             raise PackageError("The release executable is empty or exceeds the package bound.")
+    except PackageError:
+        raise
     except (OSError, RuntimeError) as exc:
         raise PackageError("The Cargo release executable could not be verified.") from exc
     return binary
