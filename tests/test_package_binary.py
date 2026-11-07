@@ -6,6 +6,7 @@ from __future__ import annotations
 import hashlib
 import io
 import os
+import re
 import runpy
 import stat
 import tarfile
@@ -14,6 +15,7 @@ import unittest
 import warnings
 import zipfile
 from pathlib import Path
+from urllib.parse import unquote, urlsplit
 from unittest.mock import patch
 
 
@@ -117,6 +119,42 @@ class NativePackageArchiveTests(unittest.TestCase):
         expected.add("nodecaliper.exe" if os.name == "nt" else "nodecaliper")
         self.assertEqual(names, expected)
         self.assertEqual(sum(name.startswith("third-party-licenses/") for name in names), len(licenses))
+
+    def test_packaged_markdown_links_resolve_within_package(self) -> None:
+        package_stage = self.root / "linked-doc-stage"
+        package_stage.mkdir()
+        executable = self.root / ("nodecaliper.exe" if os.name == "nt" else "nodecaliper")
+        executable.write_bytes(b"synthetic executable bytes")
+        licenses = PACKAGE_API["tracked_license_files"](REPO_ROOT)
+        PACKAGE_API["copy_package_files"](REPO_ROOT, package_stage, executable, licenses)
+        included = {relative for relative, _, _ in PACKAGE_API["package_files"](package_stage)}
+        package_root = package_stage.resolve()
+        for relative in sorted(path for path in included if path.lower().endswith(".md")):
+            source = package_stage / relative
+            content = source.read_text(encoding="utf-8")
+            for match in re.finditer(r"!?\[[^\]]*\]\(([^)]+)\)", content):
+                destination = match.group(1).strip().split(None, 1)[0].strip("<>")
+                parsed = urlsplit(destination)
+                if parsed.scheme or parsed.netloc or not parsed.path:
+                    continue
+
+                target = (source.parent / unquote(parsed.path)).resolve(strict=True)
+                try:
+                    target_relative = target.relative_to(package_root).as_posix()
+                except ValueError:
+                    self.fail(f"Markdown link escapes the package: {relative} -> {destination}")
+                if target.is_dir():
+                    prefix = f"{target_relative}/" if target_relative else ""
+                    self.assertTrue(
+                        any(path.startswith(prefix) for path in included),
+                        f"Markdown link points outside the package: {relative} -> {destination}",
+                    )
+                else:
+                    self.assertIn(
+                        target_relative,
+                        included,
+                        f"Markdown link points outside the package: {relative} -> {destination}",
+                    )
 
     def test_zip_round_trip_manifest_and_deterministic_metadata(self) -> None:
         first = self.root / "first.zip"

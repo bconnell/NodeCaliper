@@ -27,12 +27,19 @@ MAX_TOTAL_BYTES = 512 * 1024 * 1024
 MAX_ARCHIVE_BYTES = 512 * 1024 * 1024
 STATIC_PACKAGE_FILES = (
     "README.md",
+    "CONTRIBUTING.md",
     "LICENSE",
     "SECURITY.md",
     "THIRD-PARTY-NOTICES.md",
-    "docs/INSTALLATION.md",
+    "docs/ARCHITECTURE.md",
     "docs/DEMO.md",
+    "docs/DEPENDENCY-LICENSE-AUDIT.md",
+    "docs/INSTALLATION.md",
     "docs/MODEL_FORMATS.md",
+    "docs/PRIVACY_VERIFICATION.md",
+    "docs/RELEASE_ACCEPTANCE.md",
+    "docs/ROADMAP.md",
+    "docs/VALIDATION.md",
 )
 REPARSE_POINT = 0x400
 
