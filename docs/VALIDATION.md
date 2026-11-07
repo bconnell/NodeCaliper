@@ -152,7 +152,7 @@ The package subgate stopped at `scripts/check-package.ps1:34`, which requires at
 
 On clean, synchronized `main` at exact revision `c0cef57030d55115759a28db970febfc442e3408` (tree `2270e8397757d9852d987d5157910164faf45934`), the focused Python archive regression `tests/test_package_binary.py` ran with `CARGO_TARGET_DIR` set to the repository's regular `target/check` directory. It ran 11 tests: 10 passed and the directory-symlink test was skipped because Windows did not grant symlink-creation privilege. This helper-suite result does not cover Rust tests, a release build, source-package creation, extraction, installation or installed-package smokes.
 
-The complete `scripts/check.ps1` gate was not run on this candidate. At the latest resource check, free physical RAM was 965 MiB, below the script's 1 GiB preflight; a separate Rust build was active. No NodeCaliper Cargo build or inference process was started during that check. The full local Windows gate remains incomplete. No model or runtime was opened.
+The complete `scripts/check.ps1` gate was not run on this candidate. Follow-up free-RAM samples ranged from 409 MiB to 1,093 MiB; the latest measured 409 MiB, below the script's 1 GiB preflight, while a separate Rust build remained active. No NodeCaliper Cargo build or inference process was started during those checks. The full local Windows gate remains incomplete. No model or runtime was opened.
 
 ## Remaining release evidence
 
