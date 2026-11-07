@@ -98,6 +98,20 @@ The hosted Windows x64 / PowerShell 5.1 job `128370784884` passed formatting, wa
 
 These are hosted Windows and Linux user-space results on the exact package source tree, not the local full gate or bare-metal Linux evidence. The current local full gate remains unrun because available physical RAM was 654.84 MiB, below its 1 GiB guard. The PR remains draft and unmerged; the generated validation packages were not uploaded or published.
 
+### PR #12 documentation-only head follow-up
+
+GitHub Actions run [42362029925](https://github.com/bconnell/NodeCaliper/actions/runs/42362029925) passed both native jobs for PR head `dd7226b7cd3003dcf0e2b991793cb4e195fd626f`, based on `bd1b5eee28d3268e2826543eb907a5b5188d9a84`. The follow-up changed validation documentation only; these results remain hosted-runner evidence for that exact head, not a local full-gate result.
+
+The Ubuntu 24.04 x86_64 job `128372257955` passed the repository gate and package checks. It reported 95 Rust unit tests, 12 CLI integration tests and 5 text-quality tests passing in both checkout and extracted-source runs. The FIFO nonblocking-open regression passed in both Rust test runs. The 84-entry source archive contained all 41 third-party license files and had SHA-256 `e9deca5f5cd3c84d6165948aaf958ccf2f6fd077b00b0847731e7862ee66b91a`. The 50-file Linux validation package contained all 41 third-party license files and had SHA-256 `1ef4670687d63f60e9ff605ba7138b504d660f6ef8023dd1a13d8a69eea58db0`.
+
+The Windows Server 2022 x64 / PowerShell 5.1 job `128372459899` passed the repository gate and package checks. It reported 98 Rust unit tests, 12 CLI integration tests and 5 text-quality tests passing in both checkout and extracted-source runs. `NODECALIPER_REQUIRE_WINDOWS_SYMLINK_TEST=1` was set; the final-component reparse regression and all 10 focused Python package tests passed. The 84-file source archive contained all 41 third-party license files, was 126,955 bytes, and had SHA-256 `D50DD3CDD85BD81DC13E778D77F149E428424846D2B7FA1974E8EA27F3DC95B8`. The 50-file Windows validation package contained all 41 third-party license files and had SHA-256 `70b1d43ba558622dd790de5c750020f55dc87f42bd2a1fab7fc1cf6f47e453e5`.
+
+On local Windows, the default Python 3.13.15 interpreter ran `python -B tests/test_package_binary.py` against package sources at head `dd7226b7cd3003dcf0e2b991793cb4e195fd626f`: 10 tests in 0.578 seconds, 9 passed and the directory-symlink case skipped because the account lacked symlink-creation privilege. The synthetic fixtures were isolated under the existing `target/check` directory. This focused suite exited successfully; it is not the full Rust gate and the skipped symlink test is not local proof of that protection.
+
+The same focused suite passed under the installed Python 3.10 interpreter: 10 tests in 0.469 seconds, 9 passed and the same directory-symlink case skipped. Both Python files also parse with Python 3.8 grammar when checked using Python 3.10's AST parser. A Python 3.8 runtime is not installed, so execution on the documented minimum remains unverified.
+
+The local full gate remains unrun. The earlier 512 MiB reading and the later 727 MiB preflight on 2026-11-07 were both below the repository's 1 GiB physical-memory requirement. These hosted jobs do not establish bare-metal Linux behavior, physical-host installation, real inference, signed or published distribution, older Linux baseline support, or third-party license clearance. No generated package was uploaded or published.
+
 ## Remaining release evidence
 
 Bare-metal Linux hardware and installation, execution of the Windows reparse-point test on the user's own machine, real inference with a suitable selected runtime/model pair, representative low-end and shared-GPU measurements, held-out local-first calibration, runtime privacy observation, legal/license clearance, signed distribution and release artifacts remain open. The repository has no published release. The MVP remains in development and is not release accepted.
