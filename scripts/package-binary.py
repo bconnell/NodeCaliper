@@ -31,6 +31,7 @@ STATIC_PACKAGE_FILES = (
     "SECURITY.md",
     "THIRD-PARTY-NOTICES.md",
     "docs/INSTALLATION.md",
+    "docs/DEMO.md",
     "docs/MODEL_FORMATS.md",
 )
 REPARSE_POINT = 0x400

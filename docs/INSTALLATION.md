@@ -2,7 +2,7 @@
 
 NodeCaliper does not currently publish prebuilt downloads, signed installers or an operating-system package. The repository gate builds a local Windows or Linux archive, verifies its notices and file hashes, extracts it into the ignored Cargo target directory, and runs bounded executable smokes. The archive remains in `target/check/native-packages/`; a hosted Actions run does not upload or retain it as a workflow artifact, and its temporary runner files are discarded after the job.
 
-The archive contains the NodeCaliper executable, this guide, the README, security and model-format documentation, the project license, third-party notices, every tracked third-party license file, build provenance and a SHA-256 manifest. It does not contain a runtime, model, installer, auto-updater or telemetry component.
+The archive contains the NodeCaliper executable, this guide, the README, the quick CLI demo, security and model-format documentation, the project license, third-party notices, every tracked third-party license file, build provenance and a SHA-256 manifest. It does not contain a runtime, model, installer, auto-updater or telemetry component.
 
 ## Build and verify an archive
 
