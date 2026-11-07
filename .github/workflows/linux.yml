@@ -13,8 +13,6 @@ on:
       - THIRD-PARTY-NOTICES.md
       - docs/INSTALLATION.md
       - docs/MODEL_FORMATS.md
-      - docs/RELEASE_ACCEPTANCE.md
-      - docs/VALIDATION.md
       - .github/workflows/linux.yml
       - scripts/check.ps1
       - scripts/check-package.ps1
