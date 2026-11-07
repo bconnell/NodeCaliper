@@ -48,4 +48,4 @@ jobs:
       - name: Install pinned Rust toolchain
         run: rustup toolchain install 1.96.0 --profile minimal --component clippy --component rustfmt
       - name: Run repository Linux gate
-        run: scripts/check.sh
+        run: sh scripts/check.sh
