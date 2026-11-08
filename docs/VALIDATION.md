@@ -298,6 +298,12 @@ No low-cost, cross-platform mitigation has been selected. Copying the selected m
 
 The current decision is to retain the prelaunch checks and disclose the residual local-filesystem race rather than claim race-free behavior or add an unverified mechanism that could break supported runtimes. No alternate mitigation has been executable-tested with a real `llama-bench` pair. Reconsider it only with controlled Windows and Linux tests for same-size replacement, in-place modification, runtime launch, and split-model behavior, while measuring the storage and compatibility costs.
 
+### Exact-main focused checks — 2026-11-08
+
+On clean, synchronized `main` at `9df4c2865ee42afb67ec8edcfc10f75b291d921a`, `python -B tests\test_package_binary.py` ran 15 tests: 14 passed and one privilege-dependent case was skipped. The successful run set `CARGO_TARGET_DIR` to the repository-local `target` directory, as required by the test setup. `cargo fmt --all -- --check` passed. Native Windows PowerShell 5.1.19041.6456 parsed `scripts/check.ps1` with no syntax errors.
+
+The full local Windows gate remains incomplete on this candidate. During the 2026-11-08 follow-up, free physical RAM readings ranged from 0.77 to 1.01 GiB; the latest was 0.77 GiB, below the gate's 1 GiB requirement. Latest virtual-memory availability and commit headroom were 7.69 GiB, with 68.9 GiB free on C:. The earlier exact-candidate wrapper attempt stopped at the physical-memory preflight before Cargo. These focused checks do not establish a fresh Rust build, Clippy, all-target suite, release build, package/install gate, or executable-smoke pass. No model or inference runtime was launched.
+
 ## Remaining release evidence
 
 Bare-metal Linux hardware and installation, execution of the Windows reparse-point test on the user's own machine, real inference with a suitable selected runtime/model pair, representative low-end and shared-GPU measurements, held-out local-first calibration, runtime privacy observation, legal/license clearance, signed distribution and release artifacts remain open. The repository has no published release. The MVP remains in development and is not release accepted.
