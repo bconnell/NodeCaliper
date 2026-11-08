@@ -474,4 +474,23 @@ mod tests {
         assert!(!report.contains("PRIVATE_RUNTIME_PATH"));
         assert!(!report.contains("PRIVATE_MODEL_PATH"));
     }
+
+    #[test]
+    fn benchmark_json_includes_commit_and_disk_preflight_measurements() {
+        let report = benchmark_json(&benchmark_report(), &Inventory::unavailable("test_source"));
+        let parsed: Value = serde_json::from_str(&report).expect("benchmark report should be JSON");
+
+        assert!(
+            parsed
+                .pointer("/memory_preflight/available_commit_bytes")
+                .is_some_and(Value::is_u64),
+            "commit headroom should be reported separately from physical memory"
+        );
+        assert!(
+            parsed
+                .pointer("/disk_preflight/available_free_bytes")
+                .is_some_and(Value::is_u64),
+            "free disk space should be reported for the selected filesystems"
+        );
+    }
 }
