@@ -1155,6 +1155,8 @@ mod tests {
             model_bytes: 24,
             required_bytes: 1_610_612_760,
             available_bytes: 2_000_000_000,
+            available_commit_bytes: 2_000_000_000,
+            available_disk_bytes: 3_000_000_000,
         };
         let report = complete_run(
             &selected,
