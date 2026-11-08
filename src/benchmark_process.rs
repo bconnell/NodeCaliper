@@ -136,12 +136,12 @@ fn validate_and_preflight(
                 .ok_or("available physical memory is unavailable")?;
             let available_commit_bytes = available_commit
                 .ok_or("available OS commit headroom is unavailable; benchmark was not started")?;
-            let model_directory = path_parent_or_current(&request.model);
-            let runtime_directory = path_parent_or_current(&runtime_path);
+            let model_filesystem_path = filesystem_query_path_for_selected_file(&request.model);
+            let runtime_filesystem_path = filesystem_query_path_for_selected_file(&runtime_path);
             let available_disk_bytes =
                 crate::resource_headroom::minimum_available_for_paths(
-                    model_directory,
-                    runtime_directory,
+                    model_filesystem_path,
+                    runtime_filesystem_path,
                 )
                 .ok_or("available disk headroom is unavailable; benchmark was not started")?;
             validate_commit_and_disk_headroom(
@@ -167,10 +167,19 @@ fn validate_and_preflight(
     }
 }
 
-fn path_parent_or_current(path: &Path) -> &Path {
-    path.parent()
-        .filter(|parent| !parent.as_os_str().is_empty())
-        .unwrap_or_else(|| Path::new("."))
+fn filesystem_query_path_for_selected_file(path: &Path) -> &Path {
+    #[cfg(target_os = "linux")]
+    {
+        // Linux statvfs accepts a file path and resolves the filesystem of a per-file mount.
+        path
+    }
+    #[cfg(not(target_os = "linux"))]
+    {
+        // GetDiskFreeSpaceExW requires a directory; retain parent-directory handling there.
+        path.parent()
+            .filter(|parent| !parent.as_os_str().is_empty())
+            .unwrap_or_else(|| Path::new("."))
+    }
 }
 
 fn validate_commit_and_disk_headroom(
@@ -758,7 +767,20 @@ mod tests {
     #[test]
     fn disk_query_uses_the_selected_file_path_on_linux() {
         let selected_file = std::path::Path::new("/models/separate-mount/model.gguf");
-        assert_eq!(path_parent_or_current(selected_file), selected_file);
+        assert_eq!(
+            filesystem_query_path_for_selected_file(selected_file),
+            selected_file
+        );
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn disk_query_uses_the_parent_directory_on_windows() {
+        let selected_file = std::path::Path::new(r"C:\models\model.gguf");
+        assert_eq!(
+            filesystem_query_path_for_selected_file(selected_file),
+            std::path::Path::new(r"C:\models")
+        );
     }
 
     fn request() -> Request {
