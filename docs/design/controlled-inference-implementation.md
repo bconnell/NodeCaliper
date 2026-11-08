@@ -73,7 +73,7 @@
 - Test: `src/benchmark.rs`, `tests/cli_integration.rs`
 
 **Interfaces:**
-- `pub fn run(request: &Request, available_memory: Option<u64>) -> Result<ResultReport, &'static str>` preflights before spawn, runs one fixed `llama-bench` command, and returns only parsed report data.
+- `pub fn run(request: &Request, available_memory: Option<u64>, available_commit: Option<u64>) -> Result<ResultReport, &'static str>` preflights before spawn, runs one fixed `llama-bench` command, and returns only parsed report data.
 - `pub struct ResultReport` combines the request's safe numeric settings and model length with parsed metrics, elapsed wall time, and explicitly sourced working-set measurement.
 - Child uses `-m`, `-p`, `-n`, `-r`, `-t`, `-ngl`, `-o json`, and `--no-warmup`; it receives no remote-model arguments.
 
@@ -107,3 +107,10 @@
 - [x] Independently review the exact corrective range `4bbeb332..5803506` across all seven changed files; no additional actionable issue was identified. The independent architecture review also found no actionable issue.
 - [x] Supersede the partial follow-up workbench scan `1a7a9d2f-1d9b-4f1c-81fb-d7c9347956ed` for current-source coverage. Its `4bbeb332..5803506` code range is an ancestor of the complete whole-repository scan at `39ed19c`; the later Linux privilege-boundary diff scan `837b5392-e35a-43d7-a165-82ea78664fac` covers the subsequent mitigation. The old scan artifact itself remains partial and is not represented as completed.
 - [x] Fast-forward the validated slice into local `main` at `580350601bc261bfeca7e32d35bc1dee92f9c4a2`, verify it is an ancestor, and delete the merged local feature branch. `origin/main` remains at `4e8c02e`; no remote update was made.
+
+### Follow-up: benchmark resource preflight
+
+- Require the estimated model + overhead + reserve to fit both available physical memory and system-wide commit headroom.
+- Require at least 1 GiB free on each selected model/runtime filesystem and report only the minimum available bytes, without disclosing either path.
+- Keep the preflight explicitly point-in-time and separate from a hard runtime memory limit; fail closed when commit or disk measurements are unavailable.
+- Add regression coverage for exact boundaries, missing measurements and report fields. Local full-gate execution remains subject to the repository's 1 GiB physical-RAM, commit and disk checks.

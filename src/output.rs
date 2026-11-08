@@ -272,7 +272,14 @@ pub fn benchmark_json(value: &ResultReport, inventory: &Inventory) -> String {
             "status": "within_estimated_budget",
             "required_bytes": value.preflight_required_bytes,
             "available_physical_bytes": value.preflight_available_bytes,
+            "available_commit_bytes": value.preflight_commit_available_bytes,
             "estimate_only": true,
+        },
+        "disk_preflight": {
+            "status": "minimum_free_space_available",
+            "required_free_bytes": value.preflight_disk_required_bytes,
+            "available_free_bytes": value.preflight_disk_available_bytes,
+            "scope": "minimum available space across selected model and runtime filesystems",
         },
         "runtime_build": {
             "commit": value.runtime_build_commit,
@@ -343,6 +350,14 @@ pub fn benchmark(value: &ResultReport, inventory: &Inventory, json: bool) {
         "Memory preflight estimate: {} required / {} available bytes",
         value.preflight_required_bytes, value.preflight_available_bytes
     );
+    println!(
+        "OS commit headroom: {} available bytes",
+        value.preflight_commit_available_bytes
+    );
+    println!(
+        "Disk headroom across selected filesystems: {} required / {} available bytes",
+        value.preflight_disk_required_bytes, value.preflight_disk_available_bytes
+    );
     println!("The runtime benchmark excludes tokenization and sampling.");
     println!("Working set may omit GPU allocations; requested layers do not verify GPU use.");
     println!("Calibration, privacy monitoring, and model compatibility are not verified.");
@@ -353,6 +368,7 @@ mod tests {
     use super::*;
     use crate::assessment::evaluate;
     use crate::hardware::Memory;
+    use serde_json::Value;
 
     fn benchmark_report() -> ResultReport {
         ResultReport {
@@ -365,6 +381,9 @@ mod tests {
             timeout_seconds: 120,
             preflight_required_bytes: 1_613_731_650,
             preflight_available_bytes: 2_000_000_000,
+            preflight_commit_available_bytes: 2_500_000_000,
+            preflight_disk_required_bytes: 1_073_741_824,
+            preflight_disk_available_bytes: 3_000_000_000,
             runtime_build_commit: "deadbeef".to_owned(),
             runtime_build_number: 123,
             prompt: CaseMetrics {
@@ -413,6 +432,7 @@ mod tests {
             memory: Some(Memory {
                 total_bytes: 4096,
                 available_bytes: 2048,
+                available_commit_bytes: None,
             }),
             gpu_inventory: Inventory::unavailable("test_source"),
         };
@@ -473,5 +493,32 @@ mod tests {
         assert!(!report.contains("runtime_path"));
         assert!(!report.contains("PRIVATE_RUNTIME_PATH"));
         assert!(!report.contains("PRIVATE_MODEL_PATH"));
+    }
+
+    #[test]
+    fn benchmark_json_includes_commit_and_disk_preflight_measurements() {
+        let report = benchmark_json(&benchmark_report(), &Inventory::unavailable("test_source"));
+        let parsed: Value = serde_json::from_str(&report).expect("benchmark report should be JSON");
+
+        assert_eq!(
+            parsed
+                .pointer("/memory_preflight/available_commit_bytes")
+                .and_then(Value::as_u64),
+            Some(2_500_000_000),
+            "commit headroom should be reported separately from physical memory"
+        );
+        assert_eq!(
+            parsed
+                .pointer("/disk_preflight/required_free_bytes")
+                .and_then(Value::as_u64),
+            Some(1_073_741_824)
+        );
+        assert_eq!(
+            parsed
+                .pointer("/disk_preflight/available_free_bytes")
+                .and_then(Value::as_u64),
+            Some(3_000_000_000),
+            "free disk space should be reported for the selected filesystems"
+        );
     }
 }

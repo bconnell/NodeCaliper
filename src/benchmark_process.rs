@@ -12,6 +12,7 @@ use std::time::{Duration, Instant};
 
 const MEMORY_OVERHEAD_MIB: u64 = 512;
 const MEMORY_RESERVE_MIB: u64 = 1024;
+const DISK_RESERVE_BYTES: u64 = crate::resource_headroom::MINIMUM_DISK_HEADROOM_BYTES;
 const CAPTURE_LIMIT_BYTES: usize = benchmark::MAX_RUNTIME_OUTPUT_BYTES;
 const POLL_INTERVAL: Duration = Duration::from_millis(25);
 const PIPE_DRAIN_TIMEOUT: Duration = Duration::from_secs(1);
@@ -34,12 +35,18 @@ struct Preflight {
     model_bytes: u64,
     required_bytes: u64,
     available_bytes: u64,
+    available_commit_bytes: u64,
+    available_disk_bytes: u64,
 }
 
-pub fn run(request: &Request, available_memory: Option<u64>) -> Result<ResultReport, &'static str> {
+pub fn run(
+    request: &Request,
+    available_memory: Option<u64>,
+    available_commit: Option<u64>,
+) -> Result<ResultReport, &'static str> {
     initialize_cancellation(&CANCEL_REQUESTED, register_ctrl_c_handler)?;
 
-    let preflight = validate_and_preflight(request, available_memory)?;
+    let preflight = validate_and_preflight(request, available_memory, available_commit)?;
     let command = benchmark_command(request, &preflight.runtime_path);
     complete_run(request, preflight, command, &CANCEL_REQUESTED)
 }
@@ -50,6 +57,7 @@ fn complete_run(
     command: Command,
     cancel_requested: &AtomicBool,
 ) -> Result<ResultReport, &'static str> {
+    verify_model_before_launch(&request.model, preflight.model_bytes)?;
     let output = execute_command(
         command,
         Duration::from_secs(request.timeout_seconds),
@@ -67,6 +75,9 @@ fn complete_run(
         timeout_seconds: request.timeout_seconds,
         preflight_required_bytes: preflight.required_bytes,
         preflight_available_bytes: preflight.available_bytes,
+        preflight_commit_available_bytes: preflight.available_commit_bytes,
+        preflight_disk_required_bytes: DISK_RESERVE_BYTES,
+        preflight_disk_available_bytes: preflight.available_disk_bytes,
         runtime_build_commit: metrics.build_commit,
         runtime_build_number: metrics.build_number,
         prompt: metrics.prompt,
@@ -77,9 +88,23 @@ fn complete_run(
     })
 }
 
+fn verify_model_before_launch(path: &Path, expected_bytes: u64) -> Result<(), &'static str> {
+    let (_file, metadata) = crate::model::open_regular_model_file(
+        path,
+        "selected model changed before runtime launch",
+        "selected model changed before runtime launch",
+        "selected model changed before runtime launch",
+    )?;
+    if metadata.len() != expected_bytes {
+        return Err("selected model changed before runtime launch");
+    }
+    Ok(())
+}
+
 fn validate_and_preflight(
     request: &Request,
     available_memory: Option<u64>,
+    available_commit: Option<u64>,
 ) -> Result<Preflight, &'static str> {
     let runtime_path = resolve_runtime_path(&request.runtime)?;
 
@@ -105,14 +130,34 @@ fn validate_and_preflight(
         available_memory,
     )?;
     match estimate.status {
-        BudgetStatus::WithinEstimatedBudget => Ok(Preflight {
-            runtime_path,
-            model_bytes: estimate.model_bytes,
-            required_bytes: estimate.required_bytes,
-            available_bytes: estimate
+        BudgetStatus::WithinEstimatedBudget => {
+            let available_bytes = estimate
                 .available_bytes
-                .ok_or("available physical memory is unavailable")?,
-        }),
+                .ok_or("available physical memory is unavailable")?;
+            let available_commit_bytes = available_commit
+                .ok_or("available OS commit headroom is unavailable; benchmark was not started")?;
+            let model_filesystem_path = filesystem_query_path_for_selected_file(&request.model);
+            let runtime_filesystem_path = filesystem_query_path_for_selected_file(&runtime_path);
+            let available_disk_bytes =
+                crate::resource_headroom::minimum_available_for_paths(
+                    model_filesystem_path,
+                    runtime_filesystem_path,
+                )
+                .ok_or("available disk headroom is unavailable; benchmark was not started")?;
+            validate_commit_and_disk_headroom(
+                estimate.required_bytes,
+                available_commit,
+                Some(available_disk_bytes),
+            )?;
+            Ok(Preflight {
+                runtime_path,
+                model_bytes: estimate.model_bytes,
+                required_bytes: estimate.required_bytes,
+                available_bytes,
+                available_commit_bytes,
+                available_disk_bytes,
+            })
+        }
         BudgetStatus::ExceedsEstimatedBudget => {
             Err("estimated memory requirement exceeds available physical memory; benchmark was not started")
         }
@@ -120,6 +165,41 @@ fn validate_and_preflight(
             Err("available physical memory is unavailable; benchmark was not started")
         }
     }
+}
+
+fn filesystem_query_path_for_selected_file(path: &Path) -> &Path {
+    #[cfg(target_os = "linux")]
+    {
+        // Linux statvfs accepts a file path and resolves the filesystem of a per-file mount.
+        path
+    }
+    #[cfg(not(target_os = "linux"))]
+    {
+        // GetDiskFreeSpaceExW requires a directory; retain parent-directory handling there.
+        path.parent()
+            .filter(|parent| !parent.as_os_str().is_empty())
+            .unwrap_or_else(|| Path::new("."))
+    }
+}
+
+fn validate_commit_and_disk_headroom(
+    required_memory_bytes: u64,
+    available_commit_bytes: Option<u64>,
+    available_disk_bytes: Option<u64>,
+) -> Result<(), &'static str> {
+    let available_commit_bytes = available_commit_bytes
+        .ok_or("available OS commit headroom is unavailable; benchmark was not started")?;
+    if available_commit_bytes < required_memory_bytes {
+        return Err("estimated memory requirement exceeds available OS commit headroom; benchmark was not started");
+    }
+
+    let available_disk_bytes = available_disk_bytes
+        .ok_or("available disk headroom is unavailable; benchmark was not started")?;
+    if available_disk_bytes < DISK_RESERVE_BYTES {
+        return Err("less than 1 GiB of disk headroom remains on a selected filesystem; benchmark was not started");
+    }
+
+    Ok(())
 }
 
 fn resolve_runtime_path(selected: &Path) -> Result<PathBuf, &'static str> {
@@ -683,6 +763,26 @@ mod tests {
     use std::sync::mpsc::{self, Receiver, SyncSender};
     use std::time::{SystemTime, UNIX_EPOCH};
 
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn disk_query_uses_the_selected_file_path_on_linux() {
+        let selected_file = std::path::Path::new("/models/separate-mount/model.gguf");
+        assert_eq!(
+            filesystem_query_path_for_selected_file(selected_file),
+            selected_file
+        );
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn disk_query_uses_the_parent_directory_on_windows() {
+        let selected_file = std::path::Path::new(r"C:\models\model.gguf");
+        assert_eq!(
+            filesystem_query_path_for_selected_file(selected_file),
+            std::path::Path::new(r"C:\models")
+        );
+    }
+
     fn request() -> Request {
         Request {
             runtime: PathBuf::from("LOCAL_RUNTIME_PATH"),
@@ -694,6 +794,15 @@ mod tests {
             gpu_layers: 0,
             timeout_seconds: 120,
         }
+    }
+
+    fn test_model_header() -> [u8; 24] {
+        let mut header = [0u8; 24];
+        header[..4].copy_from_slice(b"GGUF");
+        header[4..8].copy_from_slice(&3u32.to_le_bytes());
+        header[8..16].copy_from_slice(&0u64.to_le_bytes());
+        header[16..24].copy_from_slice(&0u64.to_le_bytes());
+        header
     }
 
     fn test_artifact_path(prefix: &str, extension: &str) -> PathBuf {
@@ -1077,7 +1186,20 @@ mod tests {
 
     #[test]
     fn synthetic_local_runtime_completes_the_full_bounded_report_path() {
-        let selected = request();
+        use std::fs;
+
+        struct OwnedModel(PathBuf);
+        impl Drop for OwnedModel {
+            fn drop(&mut self) {
+                let _ = fs::remove_file(&self.0);
+            }
+        }
+
+        let model_path = test_artifact_path("benchmark-complete", "gguf");
+        let _cleanup = OwnedModel(model_path.clone());
+        fs::write(&model_path, test_model_header()).expect("test model fixture should be created");
+        let mut selected = request();
+        selected.model = model_path;
         let row = |prompt, generated, avg_ns, avg_ts| {
             format!(
                 r#"{{"build_commit":"deadbeef","build_number":123,"model_filename":"PRIVATE_MODEL_PATH","cpu_info":"PRIVATE_CPU_TEXT","gpu_info":"PRIVATE_GPU_TEXT","n_prompt":{prompt},"n_gen":{generated},"n_gpu_layers":0,"avg_ns":{avg_ns},"stddev_ns":0,"avg_ts":{avg_ts},"stddev_ts":0,"samples_ns":[{avg_ns},{avg_ns}],"samples_ts":[{avg_ts},{avg_ts}]}}"#
@@ -1098,6 +1220,8 @@ mod tests {
             model_bytes: 24,
             required_bytes: 1_610_612_760,
             available_bytes: 2_000_000_000,
+            available_commit_bytes: 2_000_000_000,
+            available_disk_bytes: 3_000_000_000,
         };
         let report = complete_run(
             &selected,
@@ -1125,6 +1249,57 @@ mod tests {
     }
 
     #[test]
+    fn changed_model_size_before_launch_prevents_runtime_spawn() {
+        use std::fs;
+
+        struct OwnedArtifacts(PathBuf, PathBuf);
+        impl Drop for OwnedArtifacts {
+            fn drop(&mut self) {
+                let _ = fs::remove_file(&self.0);
+                let _ = fs::remove_file(&self.1);
+            }
+        }
+
+        let model_path = test_artifact_path("benchmark-raced-model", "gguf");
+        let marker_path = test_artifact_path("benchmark-raced-runtime", "tmp");
+        let _cleanup = OwnedArtifacts(model_path.clone(), marker_path.clone());
+        fs::write(&model_path, test_model_header()).expect("test model fixture should be created");
+
+        let mut selected = request();
+        selected.model = model_path.clone();
+        let preflight = Preflight {
+            runtime_path: selected.runtime.clone(),
+            model_bytes: 24,
+            required_bytes: 1_610_612_760,
+            available_bytes: 2_000_000_000,
+            available_commit_bytes: 2_000_000_000,
+            available_disk_bytes: 3_000_000_000,
+        };
+        let mut changed_header = test_model_header().to_vec();
+        changed_header.push(0);
+        fs::write(&model_path, changed_header).expect("test model fixture should be changed");
+
+        let marker = marker_path.to_string_lossy().replace('\'', "''");
+        let script = if cfg!(windows) {
+            format!("Set-Content -LiteralPath '{marker}' -Value started")
+        } else {
+            format!("printf started > '{marker}'")
+        };
+        let result = complete_run(
+            &selected,
+            preflight,
+            test_command(&script),
+            &AtomicBool::new(false),
+        );
+
+        assert!(matches!(
+            result,
+            Err("selected model changed before runtime launch")
+        ));
+        assert!(!marker_path.exists(), "runtime command must not be spawned");
+    }
+
+    #[test]
     fn memory_preflight_requires_known_sufficient_headroom_before_spawn() {
         use std::fs::{self, OpenOptions};
         use std::io::Write;
@@ -1143,10 +1318,7 @@ mod tests {
             .write(true)
             .open(&path)
             .expect("test-owned model fixture should be created");
-        let mut header = b"GGUF".to_vec();
-        header.extend_from_slice(&3u32.to_le_bytes());
-        header.extend_from_slice(&0u64.to_le_bytes());
-        header.extend_from_slice(&0u64.to_le_bytes());
+        let header = test_model_header().to_vec();
         file.write_all(&header)
             .expect("test-owned model header should be written");
         drop(file);
@@ -1165,17 +1337,19 @@ mod tests {
         let model_bytes = header.len() as u64;
         let required = model_bytes + (MEMORY_OVERHEAD_MIB + MEMORY_RESERVE_MIB) * 1_048_576;
 
-        let accepted = validate_and_preflight(&selected, Some(required))
+        let accepted = validate_and_preflight(&selected, Some(required), Some(required))
             .expect("exact estimated memory boundary should pass");
         assert_eq!(accepted.model_bytes, model_bytes);
         assert_eq!(accepted.required_bytes, required);
         assert_eq!(accepted.available_bytes, required);
-        assert!(validate_and_preflight(&selected, None)
+        assert!(validate_and_preflight(&selected, None, Some(required))
             .unwrap_err()
             .contains("unavailable"));
-        assert!(validate_and_preflight(&selected, Some(required - 1))
-            .unwrap_err()
-            .contains("exceeds available"));
+        assert!(
+            validate_and_preflight(&selected, Some(required - 1), Some(required))
+                .unwrap_err()
+                .contains("exceeds available")
+        );
 
         let mut missing_runtime = request();
         #[cfg(windows)]
@@ -1187,16 +1361,61 @@ mod tests {
             missing_runtime.runtime = selected.model.with_extension("missing-runtime");
         }
         missing_runtime.model = selected.model.clone();
-        assert!(validate_and_preflight(&missing_runtime, Some(required))
-            .unwrap_err()
-            .contains("runtime cannot be inspected"));
+        assert!(
+            validate_and_preflight(&missing_runtime, Some(required), Some(required))
+                .unwrap_err()
+                .contains("runtime cannot be inspected")
+        );
 
         let mut invalid_header = header;
         invalid_header[0..4].copy_from_slice(b"NOPE");
         fs::write(&selected.model, invalid_header)
             .expect("test fixture should be changed to an invalid header");
-        assert!(validate_and_preflight(&selected, Some(required))
-            .unwrap_err()
-            .contains("unsupported model header"));
+        assert!(
+            validate_and_preflight(&selected, Some(required), Some(required))
+                .unwrap_err()
+                .contains("unsupported model header")
+        );
+    }
+
+    #[test]
+    fn commit_and_disk_preflight_require_known_sufficient_headroom() {
+        let required_memory_bytes = 4096;
+        assert_eq!(
+            validate_commit_and_disk_headroom(
+                required_memory_bytes,
+                Some(required_memory_bytes),
+                Some(DISK_RESERVE_BYTES),
+            ),
+            Ok(())
+        );
+        assert!(validate_commit_and_disk_headroom(
+            required_memory_bytes,
+            None,
+            Some(DISK_RESERVE_BYTES),
+        )
+        .unwrap_err()
+        .contains("commit headroom is unavailable"));
+        assert!(validate_commit_and_disk_headroom(
+            required_memory_bytes,
+            Some(required_memory_bytes - 1),
+            Some(DISK_RESERVE_BYTES),
+        )
+        .unwrap_err()
+        .contains("exceeds available OS commit"));
+        assert!(validate_commit_and_disk_headroom(
+            required_memory_bytes,
+            Some(required_memory_bytes),
+            None,
+        )
+        .unwrap_err()
+        .contains("disk headroom is unavailable"));
+        assert!(validate_commit_and_disk_headroom(
+            required_memory_bytes,
+            Some(required_memory_bytes),
+            Some(DISK_RESERVE_BYTES - 1),
+        )
+        .unwrap_err()
+        .contains("less than 1 GiB"));
     }
 }
