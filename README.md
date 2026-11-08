@@ -49,6 +49,21 @@ For a short, reproducible walkthrough of hardware inspection, a size estimate, a
 Both results are hosted-runner evidence, not independent bare-metal hardware measurements. The Ubuntu result demonstrates Linux user-space and filesystem behavior but does not establish bare-metal Linux hardware behavior. Exact gate scope, test counts and candidate identities are in [validation evidence](docs/VALIDATION.md).
 
 The current `main` code, test and gate surfaces are unchanged from PR #14's merged code; later commits update documentation only. The latest local Windows preflight and focused-check results are recorded in [validation evidence](docs/VALIDATION.md).
+
+## Runtime and model support matrix
+
+This describes the adapter contract, not a claim that a particular runtime and model combination has been proven compatible.
+
+| Scope | Current behavior | Evidence and limitation |
+| --- | --- | --- |
+| Runtime | One explicitly selected local `llama-bench` executable; fixed arguments and JSON output; no download or installation. | No specific `llama-bench` build has been independently validated with a real run. |
+| Model | One explicitly selected, nonempty regular GGUF file; the benchmark checks its GGUF header before launch. | Supported architectures and quantizations are delegated to the runtime and are not certified. Weight integrity, authenticity, runtime compatibility and model fit are not established. |
+| Hardware | CPU threads default to 1 and are bounded to 64. GPU offload is opt-in; requested layers default to 0 and are bounded to 256. | A layer request does not prove GPU use. Runtime GPU allocations and integrated/shared-GPU fit are not measured. |
+| Reported measurements | Prompt and generation rates with per-run samples and variability, process elapsed time, runtime build identifiers, and process peak working set with its source when available. | Token rates exclude tokenization and sampling. Linux samples `VmHWM` every 25 ms; Windows reports the process high-water working set. Neither measures all GPU memory. |
+| Execution bounds | Prompt tokens 1–1024; generated tokens 1–256; repetitions 1–5; timeout 1–300 seconds; at most 1 MiB captured from each output stream; one owned benchmark child. | The preflight compares available physical memory with model size plus 512 MiB overhead and a 1024 MiB reserve. This is an estimate, not a hard process-memory cap. The benchmark does not preflight disk space or OS commit headroom. |
+| Permissions and privacy | The selected program runs with NodeCaliper's current OS identity and permissions. Three known Hugging Face token variables are removed from its environment. Linux applies `PR_SET_NO_NEW_PRIVS` before exec. | The runtime is not sandboxed and its network access is not restricted. This is not an offline or privacy guarantee. |
+| Validation | Parser and process-control tests use synthetic child processes; Windows x64 and hosted Ubuntu 24.04 x86_64 platform evidence is listed above. | No real runtime/model pair has been measured. Bare-metal Linux hardware behavior and a specific runtime/model support claim remain unverified. |
+
 ## Build and run
 
 Use Rust/Cargo 1.96.0 and rustfmt for the currently verified toolchain. Windows and Linux use the same Cargo command interface; see [validation evidence](docs/VALIDATION.md) for the proof scope on each platform.
