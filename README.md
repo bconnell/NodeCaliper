@@ -43,10 +43,12 @@ For a short, reproducible walkthrough of hardware inspection, a size estimate, a
 
 | Target | Verified | Still unverified |
 | --- | --- | --- |
-| Windows x64 | Full PowerShell 5.1 gate plus source-package verification, extracted-package tests, offline installation and installed-executable smokes on GitHub-hosted Windows Server 2022 x64. PR #10's final-component file-symlink regression passed in the checkout and extracted package in the corrected merged run ([42344230331](https://github.com/bconnell/NodeCaliper/actions/runs/42344230331)). | Signed installer or prebuilt release binary. |
-| Linux x86_64 | Full gate plus extracted source-package tests, temporary installation and installed-executable smokes on a GitHub-hosted Ubuntu 24.04.5 x86_64 VM. PR #10's corrected merged candidate passed the FIFO regression in checkout and package suites ([run 42344230331](https://github.com/bconnell/NodeCaliper/actions/runs/42344230331)). Earlier Ubuntu WSL2 used an ext4 worktree. | Bare-metal Linux validation, installation on a physical Linux host, and broader driver/GPU behavior. |
+| Windows x64 | PR #14's merged code passed the full native PowerShell 5.1 gate, source-package verification, extracted-package tests, offline installation and installed-executable smokes. GitHub-hosted Windows Server 2022 x64 also passed in [run 42440169563](https://github.com/bconnell/NodeCaliper/actions/runs/42440169563). | Rust 1.74 itself has not been verified; signed installer or prebuilt release binary. |
+| Linux x86_64 | PR #14's code passed the full gate, extracted source-package tests, temporary installation and installed-executable smokes on GitHub-hosted Ubuntu 24.04 x86_64 in [run 42440169563](https://github.com/bconnell/NodeCaliper/actions/runs/42440169563). Earlier Ubuntu WSL2 used an ext4 worktree. | Rust 1.74 itself has not been verified; bare-metal Linux validation, installation on a physical Linux host, supported older Linux baselines, and broader driver/GPU behavior. |
 
 Both results are hosted-runner evidence, not independent bare-metal hardware measurements. The Ubuntu result demonstrates Linux user-space and filesystem behavior but does not establish bare-metal Linux hardware behavior. Exact gate scope, test counts and candidate identities are in [validation evidence](docs/VALIDATION.md).
+
+The current `main` code, test and gate surfaces are unchanged from PR #14's merged code; later commits update documentation only. The latest local Windows preflight and focused-check results are recorded in [validation evidence](docs/VALIDATION.md).
 ## Build and run
 
 Use Rust/Cargo 1.96.0 and rustfmt for the currently verified toolchain. Windows and Linux use the same Cargo command interface; see [validation evidence](docs/VALIDATION.md) for the proof scope on each platform.
