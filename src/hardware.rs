@@ -3,6 +3,7 @@
 pub struct Memory {
     pub total_bytes: u64,
     pub available_bytes: u64,
+    pub available_commit_bytes: Option<u64>,
 }
 
 pub struct Snapshot {
@@ -45,6 +46,11 @@ fn platform_memory() -> Option<Memory> {
 fn parse_meminfo(text: &str) -> Option<Memory> {
     let mut total = None;
     let mut available = None;
+    let mut commit_limit_seen = false;
+    let mut committed_as_seen = false;
+    let mut commit_limit = None;
+    let mut committed_as = None;
+    let mut commit_values_valid = true;
 
     for line in text.lines() {
         if let Some(value) = line.strip_prefix("MemTotal:") {
@@ -57,6 +63,22 @@ fn parse_meminfo(text: &str) -> Option<Memory> {
                 return None;
             }
             available = Some(parse_kib(value)?);
+        } else if let Some(value) = line.strip_prefix("CommitLimit:") {
+            if commit_limit_seen {
+                commit_values_valid = false;
+            } else {
+                commit_limit_seen = true;
+                commit_limit = parse_kib(value);
+                commit_values_valid &= commit_limit.is_some();
+            }
+        } else if let Some(value) = line.strip_prefix("Committed_AS:") {
+            if committed_as_seen {
+                commit_values_valid = false;
+            } else {
+                committed_as_seen = true;
+                committed_as = parse_kib(value);
+                commit_values_valid &= committed_as.is_some();
+            }
         }
     }
 
@@ -68,6 +90,13 @@ fn parse_meminfo(text: &str) -> Option<Memory> {
     Some(Memory {
         total_bytes,
         available_bytes,
+        available_commit_bytes: if commit_values_valid {
+            commit_limit
+                .zip(committed_as)
+                .and_then(|(limit, committed)| limit.checked_sub(committed))
+        } else {
+            None
+        },
     })
 }
 
@@ -96,9 +125,55 @@ struct MemoryStatus {
 }
 
 #[cfg(windows)]
+#[repr(C)]
+struct PerformanceInformation {
+    size: u32,
+    commit_total: usize,
+    commit_limit: usize,
+    commit_peak: usize,
+    physical_total: usize,
+    physical_available: usize,
+    system_cache: usize,
+    kernel_total: usize,
+    kernel_paged: usize,
+    kernel_nonpaged: usize,
+    page_size: usize,
+    handle_count: u32,
+    process_count: u32,
+    thread_count: u32,
+}
+
+#[cfg(windows)]
 #[link(name = "kernel32")]
 extern "system" {
     fn GlobalMemoryStatusEx(status: *mut MemoryStatus) -> i32;
+}
+
+#[cfg(windows)]
+#[link(name = "psapi")]
+extern "system" {
+    fn GetPerformanceInfo(information: *mut PerformanceInformation, size: u32) -> i32;
+}
+
+#[cfg(windows)]
+fn system_commit_headroom() -> Option<u64> {
+    // SAFETY: PerformanceInformation is a C-layout value composed of integer fields.
+    let mut information: PerformanceInformation = unsafe { std::mem::zeroed() };
+    information.size = u32::try_from(std::mem::size_of::<PerformanceInformation>()).ok()?;
+
+    // SAFETY: the pointer is writable and the structure size matches the API contract.
+    if unsafe { GetPerformanceInfo(&mut information, information.size) } == 0 {
+        return None;
+    }
+
+    let available_pages = information
+        .commit_limit
+        .checked_sub(information.commit_total)?;
+    if information.page_size == 0 {
+        return None;
+    }
+    let available_bytes = available_pages.checked_mul(information.page_size)?;
+    u64::try_from(available_bytes).ok()
 }
 
 #[cfg(windows)]
@@ -117,6 +192,7 @@ fn platform_memory() -> Option<Memory> {
     Some(Memory {
         total_bytes: status.total_phys,
         available_bytes: status.avail_phys,
+        available_commit_bytes: system_commit_headroom(),
     })
 }
 
@@ -131,9 +207,30 @@ mod tests {
 
     #[test]
     fn reads_memory_bytes_without_rounding() {
-        let memory = parse_meminfo("MemTotal: 8192 kB\nMemAvailable: 3072 kB\n").unwrap();
+        let memory = parse_meminfo(
+            "MemTotal: 8192 kB\nMemAvailable: 3072 kB\nCommitLimit: 8192 kB\nCommitted_AS: 3072 kB\n",
+        )
+        .unwrap();
         assert_eq!(memory.total_bytes, 8_388_608);
         assert_eq!(memory.available_bytes, 3_145_728);
+        assert_eq!(memory.available_commit_bytes, Some(5_242_880));
+    }
+
+    #[test]
+    fn unavailable_or_inconsistent_linux_commit_values_remain_unknown() {
+        for sample in [
+            "MemTotal: 8192 kB\nMemAvailable: 3072 kB\n",
+            "MemTotal: 8192 kB\nMemAvailable: 3072 kB\nCommitLimit: 8192 kB\n",
+            "MemTotal: 8192 kB\nMemAvailable: 3072 kB\nCommitLimit: 8192 kB\nCommitted_AS: 9000 kB\n",
+            "MemTotal: 8192 kB\nMemAvailable: 3072 kB\nCommitLimit: invalid\nCommitted_AS: 1 kB\n",
+            "MemTotal: 8192 kB\nMemAvailable: 3072 kB\nCommitLimit: 8192 kB\nCommitLimit: 8192 kB\nCommitted_AS: 1 kB\n",
+        ] {
+            assert_eq!(
+                parse_meminfo(sample).unwrap().available_commit_bytes,
+                None,
+                "{sample}"
+            );
+        }
     }
 
     #[cfg(windows)]
@@ -141,6 +238,8 @@ mod tests {
     fn windows_memory_status_ffi_matches_documented_layout() {
         assert_eq!(std::mem::size_of::<MemoryStatus>(), 64);
         assert_eq!(std::mem::align_of::<MemoryStatus>(), 8);
+        assert_eq!(std::mem::size_of::<PerformanceInformation>(), 104);
+        assert_eq!(std::mem::align_of::<PerformanceInformation>(), 8);
     }
 
     #[test]

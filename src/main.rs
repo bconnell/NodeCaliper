@@ -13,6 +13,7 @@ mod model_metadata;
 mod model_validate;
 mod output;
 mod probe;
+mod resource_headroom;
 
 use std::process::ExitCode;
 
@@ -99,7 +100,11 @@ fn run() -> Result<(), &'static str> {
                 .memory
                 .as_ref()
                 .map(|memory| memory.available_bytes);
-            let report = benchmark_process::run(&request, available_memory)?;
+            let available_commit = snapshot
+                .memory
+                .as_ref()
+                .and_then(|memory| memory.available_commit_bytes);
+            let report = benchmark_process::run(&request, available_memory, available_commit)?;
             output::benchmark(&report, &snapshot.gpu_inventory, json);
         }
     }

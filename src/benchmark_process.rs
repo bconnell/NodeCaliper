@@ -12,6 +12,7 @@ use std::time::{Duration, Instant};
 
 const MEMORY_OVERHEAD_MIB: u64 = 512;
 const MEMORY_RESERVE_MIB: u64 = 1024;
+const DISK_RESERVE_BYTES: u64 = crate::resource_headroom::MINIMUM_DISK_HEADROOM_BYTES;
 const CAPTURE_LIMIT_BYTES: usize = benchmark::MAX_RUNTIME_OUTPUT_BYTES;
 const POLL_INTERVAL: Duration = Duration::from_millis(25);
 const PIPE_DRAIN_TIMEOUT: Duration = Duration::from_secs(1);
@@ -34,12 +35,18 @@ struct Preflight {
     model_bytes: u64,
     required_bytes: u64,
     available_bytes: u64,
+    available_commit_bytes: u64,
+    available_disk_bytes: u64,
 }
 
-pub fn run(request: &Request, available_memory: Option<u64>) -> Result<ResultReport, &'static str> {
+pub fn run(
+    request: &Request,
+    available_memory: Option<u64>,
+    available_commit: Option<u64>,
+) -> Result<ResultReport, &'static str> {
     initialize_cancellation(&CANCEL_REQUESTED, register_ctrl_c_handler)?;
 
-    let preflight = validate_and_preflight(request, available_memory)?;
+    let preflight = validate_and_preflight(request, available_memory, available_commit)?;
     let command = benchmark_command(request, &preflight.runtime_path);
     complete_run(request, preflight, command, &CANCEL_REQUESTED)
 }
@@ -67,6 +74,9 @@ fn complete_run(
         timeout_seconds: request.timeout_seconds,
         preflight_required_bytes: preflight.required_bytes,
         preflight_available_bytes: preflight.available_bytes,
+        preflight_commit_available_bytes: preflight.available_commit_bytes,
+        preflight_disk_required_bytes: DISK_RESERVE_BYTES,
+        preflight_disk_available_bytes: preflight.available_disk_bytes,
         runtime_build_commit: metrics.build_commit,
         runtime_build_number: metrics.build_number,
         prompt: metrics.prompt,
@@ -80,6 +90,7 @@ fn complete_run(
 fn validate_and_preflight(
     request: &Request,
     available_memory: Option<u64>,
+    available_commit: Option<u64>,
 ) -> Result<Preflight, &'static str> {
     let runtime_path = resolve_runtime_path(&request.runtime)?;
 
@@ -105,14 +116,34 @@ fn validate_and_preflight(
         available_memory,
     )?;
     match estimate.status {
-        BudgetStatus::WithinEstimatedBudget => Ok(Preflight {
-            runtime_path,
-            model_bytes: estimate.model_bytes,
-            required_bytes: estimate.required_bytes,
-            available_bytes: estimate
+        BudgetStatus::WithinEstimatedBudget => {
+            let available_bytes = estimate
                 .available_bytes
-                .ok_or("available physical memory is unavailable")?,
-        }),
+                .ok_or("available physical memory is unavailable")?;
+            let available_commit_bytes = available_commit
+                .ok_or("available OS commit headroom is unavailable; benchmark was not started")?;
+            let model_directory = path_parent_or_current(&request.model);
+            let runtime_directory = path_parent_or_current(&runtime_path);
+            let available_disk_bytes =
+                crate::resource_headroom::minimum_available_for_paths(
+                    model_directory,
+                    runtime_directory,
+                )
+                .ok_or("available disk headroom is unavailable; benchmark was not started")?;
+            validate_commit_and_disk_headroom(
+                estimate.required_bytes,
+                available_commit,
+                Some(available_disk_bytes),
+            )?;
+            Ok(Preflight {
+                runtime_path,
+                model_bytes: estimate.model_bytes,
+                required_bytes: estimate.required_bytes,
+                available_bytes,
+                available_commit_bytes,
+                available_disk_bytes,
+            })
+        }
         BudgetStatus::ExceedsEstimatedBudget => {
             Err("estimated memory requirement exceeds available physical memory; benchmark was not started")
         }
@@ -120,6 +151,32 @@ fn validate_and_preflight(
             Err("available physical memory is unavailable; benchmark was not started")
         }
     }
+}
+
+fn path_parent_or_current(path: &Path) -> &Path {
+    path.parent()
+        .filter(|parent| !parent.as_os_str().is_empty())
+        .unwrap_or_else(|| Path::new("."))
+}
+
+fn validate_commit_and_disk_headroom(
+    required_memory_bytes: u64,
+    available_commit_bytes: Option<u64>,
+    available_disk_bytes: Option<u64>,
+) -> Result<(), &'static str> {
+    let available_commit_bytes = available_commit_bytes
+        .ok_or("available OS commit headroom is unavailable; benchmark was not started")?;
+    if available_commit_bytes < required_memory_bytes {
+        return Err("estimated memory requirement exceeds available OS commit headroom; benchmark was not started");
+    }
+
+    let available_disk_bytes = available_disk_bytes
+        .ok_or("available disk headroom is unavailable; benchmark was not started")?;
+    if available_disk_bytes < DISK_RESERVE_BYTES {
+        return Err("less than 1 GiB of disk headroom remains on a selected filesystem; benchmark was not started");
+    }
+
+    Ok(())
 }
 
 fn resolve_runtime_path(selected: &Path) -> Result<PathBuf, &'static str> {
@@ -1165,17 +1222,19 @@ mod tests {
         let model_bytes = header.len() as u64;
         let required = model_bytes + (MEMORY_OVERHEAD_MIB + MEMORY_RESERVE_MIB) * 1_048_576;
 
-        let accepted = validate_and_preflight(&selected, Some(required))
+        let accepted = validate_and_preflight(&selected, Some(required), Some(required))
             .expect("exact estimated memory boundary should pass");
         assert_eq!(accepted.model_bytes, model_bytes);
         assert_eq!(accepted.required_bytes, required);
         assert_eq!(accepted.available_bytes, required);
-        assert!(validate_and_preflight(&selected, None)
+        assert!(validate_and_preflight(&selected, None, Some(required))
             .unwrap_err()
             .contains("unavailable"));
-        assert!(validate_and_preflight(&selected, Some(required - 1))
-            .unwrap_err()
-            .contains("exceeds available"));
+        assert!(
+            validate_and_preflight(&selected, Some(required - 1), Some(required))
+                .unwrap_err()
+                .contains("exceeds available")
+        );
 
         let mut missing_runtime = request();
         #[cfg(windows)]
@@ -1187,16 +1246,61 @@ mod tests {
             missing_runtime.runtime = selected.model.with_extension("missing-runtime");
         }
         missing_runtime.model = selected.model.clone();
-        assert!(validate_and_preflight(&missing_runtime, Some(required))
-            .unwrap_err()
-            .contains("runtime cannot be inspected"));
+        assert!(
+            validate_and_preflight(&missing_runtime, Some(required), Some(required))
+                .unwrap_err()
+                .contains("runtime cannot be inspected")
+        );
 
         let mut invalid_header = header;
         invalid_header[0..4].copy_from_slice(b"NOPE");
         fs::write(&selected.model, invalid_header)
             .expect("test fixture should be changed to an invalid header");
-        assert!(validate_and_preflight(&selected, Some(required))
-            .unwrap_err()
-            .contains("unsupported model header"));
+        assert!(
+            validate_and_preflight(&selected, Some(required), Some(required))
+                .unwrap_err()
+                .contains("unsupported model header")
+        );
+    }
+
+    #[test]
+    fn commit_and_disk_preflight_require_known_sufficient_headroom() {
+        let required_memory_bytes = 4096;
+        assert_eq!(
+            validate_commit_and_disk_headroom(
+                required_memory_bytes,
+                Some(required_memory_bytes),
+                Some(DISK_RESERVE_BYTES),
+            ),
+            Ok(())
+        );
+        assert!(validate_commit_and_disk_headroom(
+            required_memory_bytes,
+            None,
+            Some(DISK_RESERVE_BYTES),
+        )
+        .unwrap_err()
+        .contains("commit headroom is unavailable"));
+        assert!(validate_commit_and_disk_headroom(
+            required_memory_bytes,
+            Some(required_memory_bytes - 1),
+            Some(DISK_RESERVE_BYTES),
+        )
+        .unwrap_err()
+        .contains("exceeds available OS commit"));
+        assert!(validate_commit_and_disk_headroom(
+            required_memory_bytes,
+            Some(required_memory_bytes),
+            None,
+        )
+        .unwrap_err()
+        .contains("disk headroom is unavailable"));
+        assert!(validate_commit_and_disk_headroom(
+            required_memory_bytes,
+            Some(required_memory_bytes),
+            Some(DISK_RESERVE_BYTES - 1),
+        )
+        .unwrap_err()
+        .contains("less than 1 GiB"));
     }
 }
