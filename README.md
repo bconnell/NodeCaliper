@@ -43,12 +43,14 @@ For a short, reproducible walkthrough of hardware inspection, a size estimate, a
 
 | Target | Verified | Still unverified |
 | --- | --- | --- |
-| Windows x64 | PR #14's merged code passed the full native PowerShell 5.1 gate, source-package verification, extracted-package tests, offline installation and installed-executable smokes. GitHub-hosted Windows Server 2022 x64 also passed in [run 42440169563](https://github.com/bconnell/NodeCaliper/actions/runs/42440169563). | Rust 1.74 itself has not been verified; signed installer or prebuilt release binary. |
-| Linux x86_64 | PR #14's code passed the full gate, extracted source-package tests, temporary installation and installed-executable smokes on GitHub-hosted Ubuntu 24.04 x86_64 in [run 42440169563](https://github.com/bconnell/NodeCaliper/actions/runs/42440169563). Earlier Ubuntu WSL2 used an ext4 worktree. | Rust 1.74 itself has not been verified; bare-metal Linux validation, installation on a physical Linux host, supported older Linux baselines, and broader driver/GPU behavior. |
+| Windows x64 | PR #16's merged code passed the full native PowerShell 5.1 gate, source-package verification, extracted-package tests, offline installation and installed-executable smokes on post-merge `main` commit `0f34508f028bd53b1e7fd363c3e07923a9201002`. The matching PR head also passed hosted Windows x64 in [run 42471055609](https://github.com/bconnell/NodeCaliper/actions/runs/42471055609). | Rust 1.74 itself has not been verified; signed installer or prebuilt release binary. |
+| Linux x86_64 | PR #16's exact head passed the Linux gate, package checks and extracted-package install/smokes on GitHub-hosted Ubuntu 24.04 x86_64 in [run 42471055609](https://github.com/bconnell/NodeCaliper/actions/runs/42471055609). | Rust 1.74 itself has not been verified; bare-metal Linux validation, installation on a physical Linux host, supported older Linux baselines, and broader driver/GPU behavior. |
 
-Both results are hosted-runner evidence, not independent bare-metal hardware measurements. The Ubuntu result demonstrates Linux user-space and filesystem behavior but does not establish bare-metal Linux hardware behavior. Exact gate scope, test counts and candidate identities are in [validation evidence](docs/VALIDATION.md).
+Windows has native local and hosted-runner evidence. The hosted Ubuntu result demonstrates Linux user-space and filesystem behavior, not bare-metal Linux hardware behavior. Exact gate scope, test counts and candidate identities are in [validation evidence](docs/VALIDATION.md).
 
-The current `main` code, test and gate surfaces are unchanged from PR #14's merged code; later commits update documentation only. The latest local Windows preflight and focused-check results are recorded in [validation evidence](docs/VALIDATION.md).
+An earlier gate passed on Ubuntu WSL2 using an ext4 worktree; that is historical WSL2 evidence, distinct from hosted Linux and bare-metal Linux.
+
+PR #16 merged at `0f34508f028bd53b1e7fd363c3e07923a9201002` with fail-closed physical-memory, commit-headroom and selected-filesystem checks before benchmark launch. Later documentation commit `649706a99ae3ddfe81fc8507f71fd8be917b978b` records the exact merge and post-merge validation. The Linux selected-file filesystem fix and the separate model-file replacement limitation are described in [validation evidence](docs/VALIDATION.md).
 
 ## Runtime and model support matrix
 
@@ -125,7 +127,7 @@ The core is written to compile on supported Rust targets, but OS-specific releas
 
 ## Project direction
 
-NodeCaliper is intended to become a practical, independently verifiable local AI capability assessment toolkit. The bounded GPU inventory has been exercised on native Windows. The full Linux gate and extracted source-package install check have passed in GitHub-hosted Ubuntu 24.04 x86_64; an earlier gate also ran in Ubuntu WSL2 using an ext4 worktree. Bare-metal Linux validation and installation on a physical Linux host remain open, along with real runtime/model acceptance, representative low-end/shared-GPU measurements, and uncertainty-aware predictions evaluated on held-out hardware.
+NodeCaliper is intended to become a practical, independently verifiable local AI capability assessment toolkit. The bounded GPU inventory has been exercised on native Windows, and PR #16's Linux changes passed the full hosted Ubuntu 24.04 x86_64 gate. Bare-metal Linux validation and installation on a physical Linux host remain open, along with real runtime/model acceptance, representative low-end/shared-GPU measurements, and uncertainty-aware predictions evaluated on held-out hardware.
 
 See [model format support](docs/MODEL_FORMATS.md), [release acceptance](docs/RELEASE_ACCEPTANCE.md), [roadmap](docs/ROADMAP.md), [architecture](docs/ARCHITECTURE.md), [privacy verification design](docs/PRIVACY_VERIFICATION.md), [security](SECURITY.md), and [contributing](CONTRIBUTING.md).
 
