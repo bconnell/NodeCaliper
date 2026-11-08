@@ -290,6 +290,14 @@ The Windows job passed 105 unit, 12 CLI integration and 5 text-quality tests. It
 
 These results validate the exact hosted workflow snapshot and its temporary packages, not a local Windows full gate, bare-metal Linux hardware or installation on a physical Linux host. They do not establish real inference, signed distribution, license clearance or publication. The produced validation packages were not published.
 
+### Model and runtime path-replacement mitigation assessment — 2026-11-08
+
+The current adapter performs a final no-follow/reparse-point regular-file check and same-length check for the model immediately before spawning the runtime. It then passes the model as a pathname (`-m <path>`), while `Command::new` launches the resolved runtime pathname. These checks narrow the replacement window but do not bind either child operation to the checked file object: a same-length replacement or in-place modification can still occur after the check, and the executable path has a similar launch interval.
+
+No low-cost, cross-platform mitigation has been selected. Copying the selected model into a private staging file would add a full model's disk usage and I/O, which is unsuitable for constrained systems and large targets; it would also need separate handling for split models. Passing an already-open descriptor or handle requires platform-specific inheritance and runtime-path behavior. A Linux `/proc/self/fd` path is one candidate, but depends on descriptor inheritance and procfs and may interfere with filename-based split-model resolution. Restrictive Windows sharing could prevent some later replacements while a handle is held, but would not stop an already-open writer and would need compatibility testing against actual supported runtime builds. Executable-by-handle launch has a separate platform-specific process-creation problem.
+
+The current decision is to retain the prelaunch checks and disclose the residual local-filesystem race rather than claim race-free behavior or add an unverified mechanism that could break supported runtimes. No alternate mitigation has been executable-tested with a real `llama-bench` pair. Reconsider it only with controlled Windows and Linux tests for same-size replacement, in-place modification, runtime launch, and split-model behavior, while measuring the storage and compatibility costs.
+
 ## Remaining release evidence
 
 Bare-metal Linux hardware and installation, execution of the Windows reparse-point test on the user's own machine, real inference with a suitable selected runtime/model pair, representative low-end and shared-GPU measurements, held-out local-first calibration, runtime privacy observation, legal/license clearance, signed distribution and release artifacts remain open. The repository has no published release. The MVP remains in development and is not release accepted.
