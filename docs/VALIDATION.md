@@ -256,7 +256,13 @@ On clean feature candidate `a5b884886a77abcc123469ccf73615a461638574` (tree `714
 
 The same Windows host's Ubuntu WSL2 distribution has registry default UID `1000`. A read-only `wsl -d Ubuntu --exec /usr/bin/id -un` probe emitted `getpwuid(1000) failed 0` and returned `root` (exit 0), confirming a default-account lookup problem. Ubuntu was stopped before the probe and terminated afterward; no account or system configuration was changed. No WSL Linux gate or FIFO test ran. The hosted Ubuntu 24.04 run above is Linux user-space and filesystem evidence for the same code/test/workflow candidate, not bare-metal Linux hardware evidence.
 
-The native gate passed before this documentation update. The code, tests, and workflow were unchanged from the hosted Windows and Ubuntu candidate `5d4a5e714da5255708e50f6febaaacda6455be8a`; only `docs/ROADMAP.md` and `docs/VALIDATION.md` differed after that run. This documentation revision is followed by a fresh exact-candidate local gate below.
+The full native gate passed on exact committed revision `68849e0161e0cbdab5ff28f8f136dedd0da8e473`, after the preceding documentation record was committed. The result below was added in a documentation-only follow-up; no source, tests, scripts, workflow, or package inputs changed after the gate.
+
+### Exact committed Windows gate — 2026-11-08
+
+Native Windows PowerShell 5.1 `scripts/check.ps1` passed on Windows 10 Home x64 / AMD64 with Rust/Cargo 1.96.0. Formatting, warnings-denied Clippy, 104 unit tests, 12 CLI integration tests, 5 text-quality tests, the locked release build, positive GGUF metadata/tensor smokes, negative controls, source-archive checks, offline installation, extracted-package tests, and installed-executable smokes passed. The package-helper suite ran 15 tests: 14 passed and the directory-symlink privilege case was skipped. No model or inference runtime was launched.
+
+The 87-file source archive contained all 41 tracked third-party license files, was 147,460 bytes, and had SHA-256 `D755F53982B3CF23E5E9881BD78BB51AA4628280A6E9A73C888473D2179CFCE6`; its embedded revision matched `68849e0161e0cbdab5ff28f8f136dedd0da8e473`. The 58-file native package smoke contained all 41 licenses and had SHA-256 `adcbd01b5845f888e15a050b8ca3e5b98417edc41edcd4374d0420f49eb84e14`.
 
 ## Remaining release evidence
 
