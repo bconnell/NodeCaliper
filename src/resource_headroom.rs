@@ -54,6 +54,14 @@ extern "system" {
 }
 
 #[cfg(target_os = "linux")]
+fn unsigned_to_u64<T>(value: T) -> Option<u64>
+where
+    T: TryInto<u64>,
+{
+    value.try_into().ok()
+}
+
+#[cfg(target_os = "linux")]
 fn available_disk_bytes(directory: &Path) -> Option<u64> {
     use std::ffi::CString;
     use std::os::unix::ffi::OsStrExt;
@@ -72,8 +80,8 @@ fn available_disk_bytes(directory: &Path) -> Option<u64> {
     } else {
         information.f_bsize
     };
-    let available_blocks = u64::try_from(information.f_bavail).ok()?;
-    let block_size = u64::try_from(block_size).ok()?;
+    let available_blocks = unsigned_to_u64(information.f_bavail)?;
+    let block_size = unsigned_to_u64(block_size)?;
     available_blocks.checked_mul(block_size)
 }
 
