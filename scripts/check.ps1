@@ -5,6 +5,7 @@ $ErrorActionPreference = 'Stop'
 $repoRoot = (Resolve-Path -LiteralPath (Join-Path $PSScriptRoot '..')).Path
 $previousJobs = $env:CARGO_BUILD_JOBS
 $previousTargetDirectory = $env:CARGO_TARGET_DIR
+$previousEncodedRustFlags = $env:CARGO_ENCODED_RUSTFLAGS
 Push-Location -LiteralPath $repoRoot
 try {
     $driveName = (Get-Location).Drive.Name
@@ -90,6 +91,22 @@ try {
     if ([int]$Matches.major -ne 3 -or [int]$Matches.minor -lt 8) {
         throw 'Python 3.8 or newer is required for bounded fixtures and native package validation.'
     }
+    $remapRustPathsScript = Join-Path $PSScriptRoot 'remap_rust_paths.py'
+    $rustFlagsJsonOutput = @(& $pythonCommand.Source @pythonPrefix $remapRustPathsScript `
+        --repo-root $repoRoot --format json)
+    if ($LASTEXITCODE -ne 0 -or $rustFlagsJsonOutput.Count -ne 1) {
+        throw 'Cannot prepare safe Rust path remapping flags.'
+    }
+    try {
+        $rustFlagValues = @(ConvertFrom-Json -InputObject ([string]$rustFlagsJsonOutput[0]))
+    } catch {
+        throw 'Cannot decode safe Rust path remapping flags.'
+    }
+    if ($rustFlagValues.Count -eq 0 -or
+        @($rustFlagValues | Where-Object { $_ -isnot [string] -or $_.Length -eq 0 }).Count -ne 0) {
+        throw 'Cannot prepare safe Rust path remapping flags.'
+    }
+    $env:CARGO_ENCODED_RUSTFLAGS = [string]::Join([char]31, [string[]]$rustFlagValues)
     Write-Output "NodeCaliper source revision: $revision"
     $rustcDetails = @(& rustc -vV)
     if ($LASTEXITCODE -ne 0) { throw 'rustc identification failed.' }
@@ -342,5 +359,10 @@ finally {
         Remove-Item Env:CARGO_TARGET_DIR -ErrorAction SilentlyContinue
     } else {
         $env:CARGO_TARGET_DIR = $previousTargetDirectory
+    }
+    if ($null -eq $previousEncodedRustFlags) {
+        Remove-Item Env:CARGO_ENCODED_RUSTFLAGS -ErrorAction SilentlyContinue
+    } else {
+        $env:CARGO_ENCODED_RUSTFLAGS = $previousEncodedRustFlags
     }
 }

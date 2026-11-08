@@ -23,6 +23,7 @@ REPO_ROOT = Path(__file__).resolve().parent.parent
 PACKAGE_API = runpy.run_path(str(REPO_ROOT / "scripts" / "package-binary.py"))
 PackageError = PACKAGE_API["PackageError"]
 PACKAGE_ROOT_NAME = "nodecaliper-test-x86_64-unknown-linux-gnu"
+REMAP_API = runpy.run_path(str(REPO_ROOT / "scripts" / "remap_rust_paths.py"))
 
 
 class NativePackageArchiveTests(unittest.TestCase):
@@ -56,6 +57,48 @@ class NativePackageArchiveTests(unittest.TestCase):
         self.archive_entries = {
             f"{PACKAGE_ROOT_NAME}/{relative}" for relative in self.relative_files
         }
+
+    def test_release_executable_rejects_absolute_user_home_paths(self) -> None:
+        executable = self.stage / ("nodecaliper.exe" if os.name == "nt" else "nodecaliper")
+        for path in (
+            b"C:\\Users\\reviewer\\.cargo\\registry\\src\\crate.rs",
+            b"/home/reviewer/.cargo/registry/src/crate.rs",
+        ):
+            with self.subTest(path_kind=path[:1]), self.assertRaises(PackageError) as error:
+                # Start a few bytes before the scanner's 64 KiB chunk boundary.
+                executable.write_bytes(b"x" * (64 * 1024 - 4) + path)
+                PACKAGE_API["verify_executable_paths"](executable)
+            self.assertNotIn(b"reviewer", str(error.exception).encode("utf-8"))
+        executable.write_bytes(b"ordinary release executable bytes")
+        PACKAGE_API["verify_executable_paths"](executable)
+
+    def test_path_remapping_preserves_existing_cargo_flags(self) -> None:
+        encoded = REMAP_API["encoded_rustflags"](
+            "-C opt-level=2\x1f-D warnings",
+            "-C opt-level=1",
+            ["C:\\Users\\reviewer", "C:\\Users\\reviewer\\source\\NodeCaliper"],
+        )
+        flags = encoded.split("\x1f")
+        self.assertEqual(flags[:3], ["-C opt-level=2", "-D warnings", "--remap-path-prefix=C:\\Users\\reviewer=."])
+        self.assertEqual(flags[3], "--remap-path-prefix=C:\\Users\\reviewer\\source\\NodeCaliper=.")
+
+    def test_path_remapping_converts_whitespace_rustflags_to_encoded_form(self) -> None:
+        encoded = REMAP_API["encoded_rustflags"](
+            None,
+            "-C opt-level=2 -D warnings",
+            ["/home/reviewer", "/workspace/NodeCaliper"],
+        )
+        self.assertEqual(
+            encoded.split("\x1f"),
+            [
+                "-C",
+                "opt-level=2",
+                "-D",
+                "warnings",
+                "--remap-path-prefix=/home/reviewer=.",
+                "--remap-path-prefix=/workspace/NodeCaliper=.",
+            ],
+        )
 
     def test_release_directory_link_cannot_redirect_executable_launch(self) -> None:
         target_dir = self.root / "redirected-target"

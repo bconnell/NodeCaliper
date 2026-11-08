@@ -144,6 +144,31 @@ def resolve_release_executable(target_dir: Path, executable_name: str) -> Path:
     return binary
 
 
+PERSONAL_HOME_PATH_PATTERNS = (
+    re.compile(rb"(?i)[A-Z]:[\\/]Users[\\/][^\\/\x00\s<>\"']+"),
+    re.compile(rb"(?i)/(?:home|Users)/[^/\x00\s<>\"']+"),
+)
+
+
+def verify_executable_paths(binary: Path) -> None:
+    """Reject native package executables that retain an absolute user-home path."""
+    overlap = b""
+    try:
+        with binary.open("rb") as source:
+            for chunk in iter(lambda: source.read(64 * 1024), b""):
+                data = overlap + chunk
+                if any(pattern.search(data) for pattern in PERSONAL_HOME_PATH_PATTERNS):
+                    raise PackageError(
+                        "The release executable embeds an absolute user-home path; "
+                        "Rust path remapping is required before packaging."
+                    )
+                overlap = data[-512:]
+    except PackageError:
+        raise
+    except OSError as exc:
+        raise PackageError("The release executable could not be scanned for local paths.") from exc
+
+
 def tracked_license_files(repo: Path) -> list[str]:
     try:
         result = subprocess.run(
@@ -482,6 +507,7 @@ def main() -> int:
         raise PackageError("Native package validation requires a clean checkout.")
 
     binary = resolve_release_executable(target_dir, executable_name)
+    verify_executable_paths(binary)
 
     version_text = run_checked([str(binary), "--version"], "Release executable version smoke", repo).strip()
     match = re.fullmatch(r"nodecaliper ([0-9]+\.[0-9]+\.[0-9]+(?:[-+][0-9A-Za-z.-]+)?)", version_text)

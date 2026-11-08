@@ -19,6 +19,7 @@ on:
       - scripts/check.sh
       - scripts/check-package.sh
       - scripts/package-binary.py
+      - scripts/remap_rust_paths.py
       - third-party-licenses/**
       - src/**
       - tests/**
