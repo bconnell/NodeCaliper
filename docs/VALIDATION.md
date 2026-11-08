@@ -154,11 +154,11 @@ On clean, synchronized `main` at exact revision `c0cef57030d55115759a28db970febf
 
 The complete `scripts/check.ps1` gate was not run on this candidate. Follow-up free-RAM samples varied above and below the script's 1 GiB threshold while a separate Rust build remained active, so the gate was held to avoid overlapping compiler workloads. No NodeCaliper Cargo build or inference process was started during those checks. The full local Windows gate remains incomplete. No model or runtime was opened.
 
-### Latest local Windows full gate 8446834
+### Latest local Windows full gate b580c0d
 
-On clean branch `docs/reconcile-release-evidence` at exact revision `84468347d6175008b534d47367905d11c08d6f0d` (tree `1a8250176660204d3b400b37663bf91f37f061e7`), the complete native Windows PowerShell 5.1 gate passed on Windows 10 Home x64 with Rust/Cargo 1.96.0. Before the run, free physical RAM was 1,972 MiB, commit headroom 10,709 MiB, free C: space 71.52 GiB, and no competing heavy build was active. The archive suite ran 11 tests: 10 passed and the directory-symlink case was skipped because Windows did not grant symlink-creation privilege. Formatting, warning-denied Clippy, all 98 unit tests, all 12 CLI integration tests, all 5 text-quality tests, the release build, synthetic positive and negative controls, extracted-source tests, offline installation and installed-executable smokes passed.
+On clean branch `docs/reconcile-release-evidence` at exact revision `b580c0d3f96fb8b8e026fb0584620d868aa334e2` (tree `15b51adf9413cf671367edacdc41574571fb2aba`), the complete native Windows PowerShell 5.1 gate passed on Windows 10 Home x64 with Rust/Cargo 1.96.0. Before the run, free physical RAM was 1,333 MiB, commit headroom 10,662 MiB, free C: space 71.52 GiB, and no competing heavy build was active. The archive suite ran 11 tests: 10 passed and the directory-symlink case was skipped because Windows did not grant symlink-creation privilege. Formatting, warning-denied Clippy, all 98 unit tests, all 12 CLI integration tests, all 5 text-quality tests, the release build, synthetic positive and negative controls, extracted-source tests, offline installation and installed-executable smokes passed.
 
-The native Windows validation ZIP contained 58 files, including all 41 third-party license files; it was 377,930 bytes with SHA-256 `8f52c62528bea99946bb34a20c53bfc6f2870089d12a34e55d369df30451c469`. The gate exited 0. This archive is a local validation artifact only; it was not published or signed. No model or inference runtime was launched.
+The native Windows validation ZIP contained 58 files, including all 41 third-party license files; it was 378,274 bytes with SHA-256 `abd3dc22ca3ae16da0884fb174a39ad5e8908568fe57fefdb282d80cae576e0b`. The gate exited 0. This archive is a local validation artifact only; it was not published or signed. No model or inference runtime was launched.
 
 ## Remaining release evidence
 
