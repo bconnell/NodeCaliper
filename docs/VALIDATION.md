@@ -236,6 +236,16 @@ This candidate adds physical-memory, system-commit and selected-filesystem disk 
 
 The full local `scripts/check.ps1` gate was invoked on 2026-11-08 under PowerShell 7.6.9 and stopped at its 1 GiB available-physical-RAM guard (727.8 MiB at preflight). It exited before Cargo, so no local Rust tests, Clippy, release build or executable smokes ran; this is not a Windows PowerShell 5.1 local gate pass. The PowerShell parser check, `cargo fmt --all -- --check` and `git diff --check` passed. Separately, `python -B tests/test_package_binary.py` with `CARGO_TARGET_DIR=target/check` ran 15 tests: 14 passed and 1 skipped because Windows denied directory-symlink creation. `CONTRIBUTING.md` requires the full local gate before opening a pull request; no pull request was opened and no merge occurred. This hosted run does not replace the local gate.
 
+### Exact `e1e0e6a` hosted rerun and local evidence — 2026-11-08
+
+GitHub Actions run [42457081870](https://github.com/bconnell/NodeCaliper/actions/runs/42457081870) completed successfully for exact head `e1e0e6abd320088a919c196fb751bd8e7426bbfe` on `feature/benchmark-resource-headroom`. Both the Ubuntu 24.04 x86_64 and Windows x64 / PowerShell 5.1 jobs passed their repository gate and package-install-check step. This is hosted-runner evidence, not a local Windows gate or bare-metal Linux hardware result.
+
+On this exact head, native Windows PowerShell 5.1 ran `scripts/check.ps1` and stopped at the repository's 1 GiB available-physical-RAM guard before Cargo. The immediately preceding host sample was 755.4 MiB; the wrapper did not report its own measured value. No Rust tests, Clippy, release build, package-install check, or executable smoke ran locally. A later preflight sample was 828.9 MiB, still below the guard. `cargo fmt --all -- --check` and `git diff --check origin/main...HEAD` passed on the exact source candidate.
+
+Local source-archive checks used `cargo package --no-verify --locked --offline -j 1`, producing an 87-file, 145,767-byte Cargo archive with SHA-256 `8D31653F44C5DAA0FDA8ED80AA744DB900C670841E43EBEA6F791B26FBA9F08C`; its embedded VCS SHA matches the candidate. All 41 tracked third-party license files are present and byte-identical. An in-memory archive check found 78 resolving local Markdown links across 21 Markdown files and no links escaping the package. Because `--no-verify` skips compilation and tests, this is source-archive evidence only; no archive extraction, binary installation, inference, or runtime smoke was performed.
+
+At this checkpoint the feature branch remained unmerged and had no open pull request; local and remote `main` were at `c2b8df3e71831f3dcde5283a0b43b8a0bca21617`. The full local gate remains required before opening a pull request.
+
 ## Remaining release evidence
 
 Bare-metal Linux hardware and installation, execution of the Windows reparse-point test on the user's own machine, real inference with a suitable selected runtime/model pair, representative low-end and shared-GPU measurements, held-out local-first calibration, runtime privacy observation, legal/license clearance, signed distribution and release artifacts remain open. The repository has no published release. The MVP remains in development and is not release accepted.
