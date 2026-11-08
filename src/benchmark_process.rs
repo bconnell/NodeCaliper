@@ -57,6 +57,7 @@ fn complete_run(
     command: Command,
     cancel_requested: &AtomicBool,
 ) -> Result<ResultReport, &'static str> {
+    verify_model_before_launch(&request.model, preflight.model_bytes)?;
     let output = execute_command(
         command,
         Duration::from_secs(request.timeout_seconds),
@@ -85,6 +86,19 @@ fn complete_run(
         process_peak_working_set_bytes: output.peak_working_set_bytes,
         working_set_source: output.working_set_source,
     })
+}
+
+fn verify_model_before_launch(path: &Path, expected_bytes: u64) -> Result<(), &'static str> {
+    let (_file, metadata) = crate::model::open_regular_model_file(
+        path,
+        "selected model changed before runtime launch",
+        "selected model changed before runtime launch",
+        "selected model changed before runtime launch",
+    )?;
+    if metadata.len() != expected_bytes {
+        return Err("selected model changed before runtime launch");
+    }
+    Ok(())
 }
 
 fn validate_and_preflight(
@@ -753,6 +767,15 @@ mod tests {
         }
     }
 
+    fn test_model_header() -> [u8; 24] {
+        let mut header = [0u8; 24];
+        header[..4].copy_from_slice(b"GGUF");
+        header[4..8].copy_from_slice(&3u32.to_le_bytes());
+        header[8..16].copy_from_slice(&0u64.to_le_bytes());
+        header[16..24].copy_from_slice(&0u64.to_le_bytes());
+        header
+    }
+
     fn test_artifact_path(prefix: &str, extension: &str) -> PathBuf {
         let executable = std::env::current_exe().expect("test executable should be available");
         let directory = executable
@@ -1134,7 +1157,20 @@ mod tests {
 
     #[test]
     fn synthetic_local_runtime_completes_the_full_bounded_report_path() {
-        let selected = request();
+        use std::fs;
+
+        struct OwnedModel(PathBuf);
+        impl Drop for OwnedModel {
+            fn drop(&mut self) {
+                let _ = fs::remove_file(&self.0);
+            }
+        }
+
+        let model_path = test_artifact_path("benchmark-complete", "gguf");
+        let _cleanup = OwnedModel(model_path.clone());
+        fs::write(&model_path, test_model_header()).expect("test model fixture should be created");
+        let mut selected = request();
+        selected.model = model_path;
         let row = |prompt, generated, avg_ns, avg_ts| {
             format!(
                 r#"{{"build_commit":"deadbeef","build_number":123,"model_filename":"PRIVATE_MODEL_PATH","cpu_info":"PRIVATE_CPU_TEXT","gpu_info":"PRIVATE_GPU_TEXT","n_prompt":{prompt},"n_gen":{generated},"n_gpu_layers":0,"avg_ns":{avg_ns},"stddev_ns":0,"avg_ts":{avg_ts},"stddev_ts":0,"samples_ns":[{avg_ns},{avg_ns}],"samples_ts":[{avg_ts},{avg_ts}]}}"#
@@ -1184,6 +1220,57 @@ mod tests {
     }
 
     #[test]
+    fn changed_model_size_before_launch_prevents_runtime_spawn() {
+        use std::fs;
+
+        struct OwnedArtifacts(PathBuf, PathBuf);
+        impl Drop for OwnedArtifacts {
+            fn drop(&mut self) {
+                let _ = fs::remove_file(&self.0);
+                let _ = fs::remove_file(&self.1);
+            }
+        }
+
+        let model_path = test_artifact_path("benchmark-raced-model", "gguf");
+        let marker_path = test_artifact_path("benchmark-raced-runtime", "tmp");
+        let _cleanup = OwnedArtifacts(model_path.clone(), marker_path.clone());
+        fs::write(&model_path, test_model_header()).expect("test model fixture should be created");
+
+        let mut selected = request();
+        selected.model = model_path.clone();
+        let preflight = Preflight {
+            runtime_path: selected.runtime.clone(),
+            model_bytes: 24,
+            required_bytes: 1_610_612_760,
+            available_bytes: 2_000_000_000,
+            available_commit_bytes: 2_000_000_000,
+            available_disk_bytes: 3_000_000_000,
+        };
+        let mut changed_header = test_model_header().to_vec();
+        changed_header.push(0);
+        fs::write(&model_path, changed_header).expect("test model fixture should be changed");
+
+        let marker = marker_path.to_string_lossy().replace('\'', "''");
+        let script = if cfg!(windows) {
+            format!("Set-Content -LiteralPath '{marker}' -Value started")
+        } else {
+            format!("printf started > '{marker}'")
+        };
+        let result = complete_run(
+            &selected,
+            preflight,
+            test_command(&script),
+            &AtomicBool::new(false),
+        );
+
+        assert!(matches!(
+            result,
+            Err("selected model changed before runtime launch")
+        ));
+        assert!(!marker_path.exists(), "runtime command must not be spawned");
+    }
+
+    #[test]
     fn memory_preflight_requires_known_sufficient_headroom_before_spawn() {
         use std::fs::{self, OpenOptions};
         use std::io::Write;
@@ -1202,10 +1289,7 @@ mod tests {
             .write(true)
             .open(&path)
             .expect("test-owned model fixture should be created");
-        let mut header = b"GGUF".to_vec();
-        header.extend_from_slice(&3u32.to_le_bytes());
-        header.extend_from_slice(&0u64.to_le_bytes());
-        header.extend_from_slice(&0u64.to_le_bytes());
+        let mut header = test_model_header().to_vec();
         file.write_all(&header)
             .expect("test-owned model header should be written");
         drop(file);
