@@ -318,6 +318,18 @@ Using only the explicitly selected local GGUF file, the native executable's `mod
 
 The same executable's `inspect --json` returned a complete Windows DXGI snapshot: four logical processors, 6,376,402,944 bytes of total RAM, and one AMD Radeon(TM) Vega 6 Graphics adapter. DXGI reported 2,132,373,504 bytes of dedicated video capacity, zero dedicated system capacity, and a 3,188,201,472-byte shared-system maximum. Available system memory at the snapshot was 717,410,304 bytes. These are one host's adapter-capacity observations; the report explicitly left model GPU fit and runtime GPU allocation unverified. They do not establish available runtime VRAM or generalize to other systems.
 
+### Native Windows x64 full gate on exact `main` — 2026-11-08
+
+On clean, synchronized `main` at exact revision `7fa386625e3eb79cd67d1dae758a6f61cc52a9aa`, native Windows PowerShell 5.1.19041.6456 ran `scripts/check.ps1` and exited 0. The host was Windows 10 Home x64 / AMD64; Rust and Cargo were 1.96.0 (`x86_64-pc-windows-msvc`). The gate used one Cargo build job and serial tests. Formatting, warning-denied Clippy, locked test and release builds, 105 unit tests, 12 CLI integration tests, and 5 text-quality tests passed. The package-helper suite ran 15 cases: 14 passed and the Windows directory-symlink privilege case was skipped. Two synthetic positive GGUF controls and four negative controls passed.
+
+The inspected source archive contained 87 files, including all 41 third-party license files; it was 152,417 bytes with SHA-256 `A9A73926B9D916DAA528BA61DF34C64519C76D8FBD6FDB6BE72F4B347D708CC9`. Tests from the extracted archive passed (105 unit, 12 CLI integration, and 5 text-quality tests), as did offline installation and installed-executable positive and negative smokes. The validation-only Windows x64 ZIP contained 58 files, including all 41 license files; SHA-256 `1eb6a8cf5f450b5c88e78350f65909fabdbd190df1240f5192605a9f0f50f593`. Neither archive was published.
+
+This exact-main Windows result does not establish Rust 1.74 compatibility, bare-metal Linux hardware or installation, real inference, representative constrained/shared-GPU behavior, calibration accuracy, runtime privacy behavior, legal/license clearance, signed distribution or release acceptance.
+
+### Local WSL shell-start attempt — 2026-11-08
+
+The native Windows `bash` command resolved to `C:\Windows\System32\bash.exe`, the WSL launcher. A syntax-only attempt to run `bash -n scripts/check.sh` returned `CreateProcessParseCommon: getpwuid(1000) failed 0` before the Linux shell started, so that attempt did not execute the script check or a Linux test. The UID-1000 account-resolution problem remains unresolved; no WSL account or system configuration was changed. The same shell syntax check passed using standalone Git Bash at `C:\Program Files\Git\bin\bash.exe`; that is Windows shell evidence, not Linux validation. The earlier WSL2/ext4 FIFO result and hosted Ubuntu workflow remain separately scoped Linux user-space evidence, not bare-metal hardware proof.
+
 ## Remaining release evidence
 
 Bare-metal Linux hardware and installation, real inference with a suitable selected runtime/model pair, representative low-end and shared-GPU measurements, held-out local-first calibration, runtime privacy observation, legal/license clearance, signed distribution and release artifacts remain open. The specified model exceeds this host's total physical RAM, and no `llama-bench.exe` was found in the authorized runtime installation; inference was not launched. The repository has no published release. The MVP remains in development and is not release accepted.
