@@ -264,6 +264,12 @@ Native Windows PowerShell 5.1 `scripts/check.ps1` passed on Windows 10 Home x64 
 
 The 87-file source archive contained all 41 tracked third-party license files, was 147,460 bytes, and had SHA-256 `D755F53982B3CF23E5E9881BD78BB51AA4628280A6E9A73C888473D2179CFCE6`; its embedded revision matched `68849e0161e0cbdab5ff28f8f136dedd0da8e473`. The 58-file native package smoke contained all 41 licenses and had SHA-256 `adcbd01b5845f888e15a050b8ca3e5b98417edc41edcd4374d0420f49eb84e14`.
 
+### Linux selected-file filesystem regression — 2026-11-08
+
+The PR review identified that Linux `statvfs` must query each selected file when a model or runtime file may itself be a mount point; its parent directory can reside on another filesystem. The fix uses the selected model and runtime file paths on Linux and keeps parent-directory queries on Windows, where `GetDiskFreeSpaceExW` takes a directory. A test-first Ubuntu run reproduced the defect before the fix. The fixed revision `03b08e0f492a1928bd0773e465ff77700aae95c5` then passed the full hosted Ubuntu 24.04 x86_64 and Windows x64 / PowerShell 5.1 workflow in run `42470689508`.
+
+The complete native Windows PowerShell 5.1 gate also passed on `03b08e0f492a1928bd0773e465ff77700aae95c5`: 105 unit tests, 12 CLI integration tests, 5 text-quality tests, formatting, warnings-denied Clippy, release build, executable positive and negative controls, source archive, offline installation, extracted-package tests, and installed-executable smokes. The package-helper suite ran 15 tests: 14 passed and its Windows directory-symlink privilege case was skipped. The 87-file source archive included all 41 third-party license files, was 147,882 bytes, and had SHA-256 `3117482B5E92A32A49BEF72CC49AC8057217A5E59276084D0DCE939B8D6434BC`. The 58-file native package included all 41 license files and had SHA-256 `e05a009c5b24a034d2b2fe6ff1e5eda4333faab9953a47d4f6a7e0e73b639a27`. No model or inference runtime was launched.
+
 ## Remaining release evidence
 
 Bare-metal Linux hardware and installation, execution of the Windows reparse-point test on the user's own machine, real inference with a suitable selected runtime/model pair, representative low-end and shared-GPU measurements, held-out local-first calibration, runtime privacy observation, legal/license clearance, signed distribution and release artifacts remain open. The repository has no published release. The MVP remains in development and is not release accepted.
