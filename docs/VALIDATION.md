@@ -186,6 +186,12 @@ The following checks were run separately on that unchanged tree. `cargo fmt --al
 
 With `CARGO_TARGET_DIR` set to the existing repository-local `target/check`, `python.exe -B tests\test_package_binary.py` ran 15 tests: 14 passed and the Windows directory-symlink privilege case was skipped. After the checks, `main` remained clean and equal to `origin/main`; free RAM was 1,031.4 MiB, commit headroom 10,175.1 MiB, free disk 71.55 GiB, and no Cargo or Rust compiler process remained. These focused results are not a pass for the full local Windows gate, which remains incomplete beyond its resource preflight. No model or inference runtime was launched.
 
+### Modest Windows CPU-probe measurement — 2026-11-08
+
+The existing release executable from the PR #14 post-merge Windows validation package was measured without rebuilding or extracting it. Its SHA-256 was `95A59BAD1B082322EC6E9BEC9D8F49184AD248F299C59F63ACC7686822B27F5E` and its size was 522,240 bytes; the executable's bytes matched the member in the recorded 58-entry package with SHA-256 `93E581314E2A4A82327301620AFDF50E1800C0987B1E02356B5A49F6718C0A1A`.
+
+On Windows 10 Home x64 (10.0.19045), an AMD Ryzen 3 3350U with Radeon Vega Mobile Gfx and 6,081 MiB of OS-visible physical memory, `nodecaliper.exe cpu-probe --iterations 5000000 --json` exited 0. The output parsed as `cpu_integer_probe`, reported 5,000,000 iterations and 17,564,000 elapsed nanoseconds, and retained `inference_benchmark: false`. The enclosing process wall time was 72.92 ms, including process startup and output capture. The Windows process `PeakWorkingSet64` high-water query reported 4,382,720 bytes across nine live samples. This is one bounded CPU diagnostic on one modest host; it is not inference, private-memory accounting, GPU-memory measurement, or evidence of model fit. The JSON was parsed in memory and was not saved.
+
 ## Remaining release evidence
 
 Bare-metal Linux hardware and installation, execution of the Windows reparse-point test on the user's own machine, real inference with a suitable selected runtime/model pair, representative low-end and shared-GPU measurements, held-out local-first calibration, runtime privacy observation, legal/license clearance, signed distribution and release artifacts remain open. The repository has no published release. The MVP remains in development and is not release accepted.
