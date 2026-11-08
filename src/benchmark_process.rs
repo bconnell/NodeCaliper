@@ -1289,7 +1289,7 @@ mod tests {
             .write(true)
             .open(&path)
             .expect("test-owned model fixture should be created");
-        let mut header = test_model_header().to_vec();
+        let header = test_model_header().to_vec();
         file.write_all(&header)
             .expect("test-owned model header should be written");
         drop(file);
