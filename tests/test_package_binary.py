@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import hashlib
 import io
+import json
 import os
 import re
 import runpy
@@ -81,6 +82,17 @@ class NativePackageArchiveTests(unittest.TestCase):
         flags = encoded.split("\x1f")
         self.assertEqual(flags[:3], ["-C opt-level=2", "-D warnings", "--remap-path-prefix=C:\\Users\\reviewer=."])
         self.assertEqual(flags[3], "--remap-path-prefix=C:\\Users\\reviewer\\source\\NodeCaliper=.")
+
+    def test_path_remapping_json_output_is_power_shell_compatible(self) -> None:
+        encoded = REMAP_API["encoded_rustflags"](
+            None,
+            None,
+            ["/home/reviewer", "/workspace/NodeCaliper"],
+        )
+        self.assertEqual(
+            json.loads(REMAP_API["json_output"](encoded)),
+            {"encoded_rustflags": encoded},
+        )
 
     def test_path_remapping_converts_whitespace_rustflags_to_encoded_form(self) -> None:
         encoded = REMAP_API["encoded_rustflags"](

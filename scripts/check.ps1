@@ -98,15 +98,17 @@ try {
         throw 'Cannot prepare safe Rust path remapping flags.'
     }
     try {
-        $rustFlagValues = @(ConvertFrom-Json -InputObject ([string]$rustFlagsJsonOutput[0]))
+        $rustFlagsDocument = ConvertFrom-Json -InputObject ([string]$rustFlagsJsonOutput[0])
     } catch {
         throw 'Cannot decode safe Rust path remapping flags.'
     }
-    if ($rustFlagValues.Count -eq 0 -or
-        @($rustFlagValues | Where-Object { $_ -isnot [string] -or $_.Length -eq 0 }).Count -ne 0) {
+    if ($null -eq $rustFlagsDocument -or
+        $rustFlagsDocument.PSObject.Properties.Name -notcontains 'encoded_rustflags' -or
+        $rustFlagsDocument.encoded_rustflags -isnot [string] -or
+        $rustFlagsDocument.encoded_rustflags.Length -eq 0) {
         throw 'Cannot prepare safe Rust path remapping flags.'
     }
-    $env:CARGO_ENCODED_RUSTFLAGS = [string]::Join([char]31, [string[]]$rustFlagValues)
+    $env:CARGO_ENCODED_RUSTFLAGS = $rustFlagsDocument.encoded_rustflags
     Write-Output "NodeCaliper source revision: $revision"
     $rustcDetails = @(& rustc -vV)
     if ($LASTEXITCODE -ne 0) { throw 'rustc identification failed.' }

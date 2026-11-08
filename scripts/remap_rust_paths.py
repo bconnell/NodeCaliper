@@ -63,6 +63,11 @@ def encoded_rustflags(
     return UNIT_SEPARATOR.join(flags)
 
 
+def json_output(rustflags: str) -> str:
+    """Return an object wrapper that PowerShell 5.1 can decode without array flattening."""
+    return json.dumps({"encoded_rustflags": rustflags})
+
+
 def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--repo-root", required=True)
@@ -82,7 +87,7 @@ def main() -> int:
         print("Cannot prepare safe Rust path remapping flags.", file=sys.stderr)
         return 1
 
-    output = json.dumps(rustflags.split(UNIT_SEPARATOR)) if args.format == "json" else rustflags
+    output = json_output(rustflags) if args.format == "json" else rustflags
     sys.stdout.write(output)
     return 0
 
