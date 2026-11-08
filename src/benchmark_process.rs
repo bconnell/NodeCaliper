@@ -754,6 +754,13 @@ mod tests {
     use std::sync::mpsc::{self, Receiver, SyncSender};
     use std::time::{SystemTime, UNIX_EPOCH};
 
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn disk_query_uses_the_selected_file_path_on_linux() {
+        let selected_file = std::path::Path::new("/models/separate-mount/model.gguf");
+        assert_eq!(path_parent_or_current(selected_file), selected_file);
+    }
+
     fn request() -> Request {
         Request {
             runtime: PathBuf::from("LOCAL_RUNTIME_PATH"),
