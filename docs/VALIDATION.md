@@ -160,6 +160,12 @@ On clean branch `docs/reconcile-release-evidence` at exact revision `6ac0c4df3d8
 
 The native Windows validation ZIP contained 58 files, including all 41 third-party license files; it was 378,316 bytes with SHA-256 `8caddea90bd63ea2ce8ad17f3933bc3f0ab9d21e392e5780ce8bd4efb301cdae`. The gate exited 0. This archive is a local validation artifact only; it was not published or signed. No model or inference runtime was launched.
 
+### Current-main Windows preflight and serial test follow-up — 2026-11-07
+
+On clean, synchronized `main` at exact revision `2e5103fa839d163bd78af35ee9d3d9966088de3a` (tree `ba5711b0f5b0be7c894c31070035fad64cdfec73`), the native Windows PowerShell command `powershell.exe -NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -File .\scripts\check.ps1` exited 1 at the built-in 1 GiB free-physical-RAM preflight. The immediately preceding measurement was 858.1 MiB. Formatting, Cargo, compilation, packaging and the gate's own test stage did not run; this is a resource-blocked preflight, not a full local-gate result.
+
+The retained test executables under `target/check/debug/deps` matched the previously recorded SHA-256 values and were then run individually with `--test-threads=1`, without compilation: unit tests, 98 passed (`0AC11B46EA25D9A36C421CACAD27BBE323EF78F8E0EA6EA609479901A6A1E6D4`); CLI integration tests, 12 passed (`7BE2BBF7D3D79740510063C2CD8D0508AB7D9680AF1E53378FF3368C48A9B7EC`); text-quality tests, 5 passed (`D1B2CB03D9A54A445D90DBB4012ECF6106686DBBB02C730D12C40A035C247A85`). Their code, test and README inputs are identical to the previously full-gated candidate `6ac0c4df3d836f1206f201b517c4caaa1613e068`; the then-current `main` changes since that candidate were documentation-only. These direct runs are focused execution evidence from existing artifacts, not a fresh compilation, package/install check or replacement for the complete local gate.
+
 ## Remaining release evidence
 
 Bare-metal Linux hardware and installation, execution of the Windows reparse-point test on the user's own machine, real inference with a suitable selected runtime/model pair, representative low-end and shared-GPU measurements, held-out local-first calibration, runtime privacy observation, legal/license clearance, signed distribution and release artifacts remain open. The repository has no published release. The MVP remains in development and is not release accepted.

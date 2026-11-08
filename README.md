@@ -1,10 +1,12 @@
 # NodeCaliper
 
-**Measure what your computer can support before committing resources to local AI.**
+**Understand local AI resource estimates before committing time or hardware.**
 
-NodeCaliper is a native Rust command-line tool for people and organizations evaluating AI workloads on hardware they already own. Its focus is modest computers, observable resource budgets, and practical decision-making without requiring a cloud account.
+NodeCaliper is an MPL-2.0-licensed, hardware-aware local AI assessment and benchmarking toolkit designed to make model feasibility and inference performance measurable, reproducible, and understandable across hardware classes, from affordable computers to powerful workstations. The current CLI combines system and GPU observations, bounded GGUF inspection, explicit-assumption resource estimates, and an opt-in adapter for a user-selected local `llama-bench` run. It complements inference runtimes and does not require a cloud account.
 
 **Current maturity: early development.** The command set provides hardware inspection, a size-based memory-budget estimate, a bounded CPU integer microbenchmark, read-only GGUF inspection and structure checks, and an opt-in local `llama-bench` adapter. NodeCaliper does not load models itself; the opt-in adapter passes the selected GGUF file to the explicitly selected runtime, which handles model loading. The benchmark validation uses synthetic child processes; a real runtime/model pair has not been run as release evidence. NodeCaliper does not verify model compatibility, weight integrity or model fit, measure the benchmark runtime's GPU allocations, calibrate predictions, or observe runtime network activity.
+
+The broader design includes larger model targets and high-end and multi-GPU systems. Representative measurements, cross-class calibration, and multi-GPU scaling validation for those targets remain future work.
 
 ## What you can do
 

@@ -50,7 +50,7 @@ This workflow is not implemented and no prediction is calibrated today. The imme
 * Compare reproducible measurements across hardware classes without exposing private machine data
 * Publish validation methodology and opt-in, consented sample data
 * Evaluate prediction quality on held-out machines and abstain from unreliable predictions
-* Release practical guides for modest systems and offline operation
+* Publish practical guides for affordable systems and powerful workstations; pursue larger-model and multi-GPU measurement only with appropriate evidence
 
 A capability is marked complete only after both implementation and relevant native executable validation exist.
 
