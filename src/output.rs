@@ -353,6 +353,7 @@ mod tests {
     use super::*;
     use crate::assessment::evaluate;
     use crate::hardware::Memory;
+    use serde_json::Value;
 
     fn benchmark_report() -> ResultReport {
         ResultReport {
