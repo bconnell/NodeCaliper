@@ -85,6 +85,15 @@ if ! python3 -c 'import sys; raise SystemExit(0 if sys.version_info >= (3, 8) el
   echo "Python 3.8 or newer is required for bounded fixtures and native package validation." >&2
   exit 1
 fi
+encoded_rustflags=$(python3 scripts/remap_rust_paths.py --repo-root "$(pwd -P)" --format encoded) || {
+  echo "Cannot prepare safe Rust path remapping flags." >&2
+  exit 1
+}
+if [ -z "$encoded_rustflags" ]; then
+  echo "Cannot prepare safe Rust path remapping flags." >&2
+  exit 1
+fi
+export CARGO_ENCODED_RUSTFLAGS="$encoded_rustflags"
 printf 'NodeCaliper source revision: %s\n' "$revision"
 rustc --version
 cargo --version
