@@ -43,14 +43,14 @@ For a short, reproducible walkthrough of hardware inspection, a size estimate, a
 
 | Target | Verified | Still unverified |
 | --- | --- | --- |
-| Windows x64 | PR #16's merged code passed the full native PowerShell 5.1 gate, source-package verification, extracted-package tests, offline installation and installed-executable smokes on post-merge `main` commit `0f34508f028bd53b1e7fd363c3e07923a9201002`. The matching PR head also passed hosted Windows x64 in [run 42471055609](https://github.com/bconnell/NodeCaliper/actions/runs/42471055609). | Rust 1.74 itself has not been verified; signed installer or prebuilt release binary. |
-| Linux x86_64 | PR #16's exact head passed the Linux gate, package checks and extracted-package install/smokes on GitHub-hosted Ubuntu 24.04 x86_64 in [run 42471055609](https://github.com/bconnell/NodeCaliper/actions/runs/42471055609). | Rust 1.74 itself has not been verified; bare-metal Linux validation, installation on a physical Linux host, supported older Linux baselines, and broader driver/GPU behavior. |
+| Windows x64 | PR #16's merged code passed the full native PowerShell 5.1 gate, source-package verification, extracted-package tests, offline installation and installed-executable smokes on post-merge `main` commit `0f34508f028bd53b1e7fd363c3e07923a9201002`. The hosted Windows gate passed on both the PR head and exact-main snapshot `9be4f842674b66cd0724999f9b42d29959da32a4` in [run 42519611846](https://github.com/bconnell/NodeCaliper/actions/runs/42519611846). | Rust 1.74 itself has not been verified; signed installer or prebuilt release binary. |
+| Linux x86_64 | The Ubuntu 24.04 x86_64 gate, package checks and extracted-package install/smokes passed on exact-main snapshot `9be4f842674b66cd0724999f9b42d29959da32a4` in [run 42519611846](https://github.com/bconnell/NodeCaliper/actions/runs/42519611846). | Rust 1.74 itself has not been verified; bare-metal Linux validation, installation on a physical Linux host, supported older Linux baselines, and broader driver/GPU behavior. |
 
 Windows has native local and hosted-runner evidence. The hosted Ubuntu result demonstrates Linux user-space and filesystem behavior, not bare-metal Linux hardware behavior. Exact gate scope, test counts and candidate identities are in [validation evidence](docs/VALIDATION.md).
 
 An earlier gate passed on Ubuntu WSL2 using an ext4 worktree; that is historical WSL2 evidence, distinct from hosted Linux and bare-metal Linux.
 
-PR #16 merged at `0f34508f028bd53b1e7fd363c3e07923a9201002` with fail-closed physical-memory, commit-headroom and selected-filesystem checks before benchmark launch. Later documentation commit `649706a99ae3ddfe81fc8507f71fd8be917b978b` records the exact merge and post-merge validation. The Linux selected-file filesystem fix and the separate model-file replacement limitation are described in [validation evidence](docs/VALIDATION.md).
+PR #16 merged at `0f34508f028bd53b1e7fd363c3e07923a9201002` with fail-closed physical-memory, commit-headroom and selected-filesystem checks before benchmark launch. The full hosted Windows and Ubuntu gates, including package installation, passed again on exact-main snapshot `9be4f842674b66cd0724999f9b42d29959da32a4` in [run 42519611846](https://github.com/bconnell/NodeCaliper/actions/runs/42519611846). The Linux selected-file filesystem fix and the separate model-file replacement limitation are described in [validation evidence](docs/VALIDATION.md).
 
 ## Runtime and model support matrix
 
