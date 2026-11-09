@@ -370,9 +370,11 @@ The workflow ran its five text-quality tests on exact revision `c1321766`; the e
 
 ### Current-main local focused tests — 2026-11-08
 
-`tests/test_package_binary.py` completed on the Windows host with 14 of 15 tests passing; one privilege-dependent directory-symlink test was skipped. The cached serial unit executable `target/check/debug/deps/nodecaliper-2bea9a35a492402d.exe` (SHA-256 `39A07F72A54BD12F5F1C93C1DA9168795DA69F18C0A2F20EBF9C78A6417BA692`) passed 105/105 tests. The Rust source and test files are unchanged from the full-gate code candidate, but this was a cached executable run, not a fresh compilation. The prior local cached CLI result (12/12) is recorded above and was not rerun in this follow-up.
+On exact clean, synchronized `main` at `1d3682d2c9a1c6f48a182f2bb84614c4cc99371b`, `py.exe -3 -B tests/test_package_binary.py` ran 15 package-helper tests: 14 passed and the Windows directory-symlink privilege case was skipped. The process-scoped `CARGO_TARGET_DIR` resolved to the non-reparse repository directory `target/check`. These tests exercised the current package documentation and Markdown link closure. `git diff --check` and `cargo fmt --all -- --check` exited 0.
 
-No fresh Clippy, Rust build, or release/package/install gate ran in this follow-up. Free physical RAM was 0.54 GiB before cached unit tests and the later latest-state sample was 0.46 GiB, below the wrapper's 1 GiB minimum; virtual memory and commit headroom exceeded 1 GiB. No Cargo or Rust compiler process was started.
+The cached serial unit executable `target/check/debug/deps/nodecaliper-2bea9a35a492402d.exe` (SHA-256 `39A07F72A54BD12F5F1C93C1DA9168795DA69F18C0A2F20EBF9C78A6417BA692`) passed 105/105 tests in 3.86 seconds. Rust source, tests, manifests, scripts and workflows are unchanged from the full-gate code candidate; this cached-binary run was not a fresh compilation. The earlier cached CLI integration result (12/12) is recorded above and was not rerun on this revision.
+
+No fresh Clippy, Rust build, release/package/install gate, or current-document Rust text-quality suite ran in this follow-up. Free physical RAM was 0.80 GiB before the package-helper suite and 0.67 GiB after the focused checks, below the wrapper's 1 GiB minimum. The cached text-quality executable predates the newest documentation. Cargo ran only the formatting check above; no Cargo build or Rust compiler process was started.
 
 ### Local Windows hardware-inspection cross-check — 2026-11-09
 
