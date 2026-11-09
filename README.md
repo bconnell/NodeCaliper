@@ -27,7 +27,7 @@ NodeCaliper currently provides source-install instructions, not a signed prebuil
 
     cargo install --path . --locked --jobs 1
 
-This command compiles a separate release executable and does not run the repository's resource preflight. Before building on a constrained host, verify available memory, commit headroom and free disk. The complete local gates enforce their documented 1 GiB resource floors and use one Cargo job; see [validation gates](docs/VALIDATION.md).
+This command compiles a separate release executable and does not run the repository's resource preflight. Before building on a constrained host, run the [read-only build preflight](docs/INSTALLATION.md#read-only-build-preflight) from the repository root. Stop if any required value is unavailable or below the documented 1 GiB floor. The complete local gates repeat their resource checks before compilation and use one Cargo job; see [validation gates](docs/VALIDATION.md).
 
 Cargo places the executable in `%USERPROFILE%\.cargo\bin` on Windows or `~/.cargo/bin` on Linux. Add that directory to `PATH`, then verify the installation and try the local hardware and estimate commands:
 

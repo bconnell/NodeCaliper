@@ -22,6 +22,49 @@ sh scripts/check.sh
 
 Both gates require Python 3.8 or newer for standard-library-only fixture and archive checks. On success, each prints the exact archive path and SHA-256. It also leaves the archive and its `.sha256` sidecar under `target/check/native-packages/`. The gate extracts that exact archive to a temporary directory beneath `target/check`, verifies every manifest entry, checks the version and bounded JSON commands, and confirms that an invalid GGUF header is rejected.
 
+## Read-only build preflight
+
+The source-install command in the README does not perform the repository gate's resource checks. From the repository root, run the block for your platform before starting a manual Cargo build. Continue only when every required resource value is at least 1 GiB and the architecture is x64; if a value is missing or cannot be queried, stop. These are point-in-time minimum floors, not a guarantee that a build will fit, and other processes can change the available headroom.
+
+Windows PowerShell 5.1 or newer:
+
+```powershell
+$os = Get-CimInstance -ClassName Win32_OperatingSystem
+$memory = Get-CimInstance -ClassName Win32_PerfFormattedData_PerfOS_Memory
+$drive = Get-PSDrive -Name (Get-Location).Drive.Name
+[pscustomobject]@{
+    AvailablePhysicalGiB = [math]::Round($os.FreePhysicalMemory / 1MB, 2)
+    AvailableVirtualGiB = [math]::Round($os.FreeVirtualMemory / 1MB, 2)
+    CommitHeadroomGiB = [math]::Round(($memory.CommitLimit - $memory.CommittedBytes) / 1GB, 2)
+    RepositoryDriveFreeGiB = [math]::Round($drive.Free / 1GB, 2)
+    ProcessArchitecture = $env:PROCESSOR_ARCHITECTURE
+}
+```
+
+Require physical memory, virtual memory, commit headroom, and repository-drive space to each show at least `1.00` GiB; require `AMD64` architecture. The repository gate also fails closed when any of those values cannot be verified.
+
+Linux:
+
+```sh
+printf 'Architecture: '
+uname -m
+awk '
+  /^MemAvailable:/ { available = $2 }
+  /^CommitLimit:/ { limit = $2 }
+  /^Committed_AS:/ { committed = $2 }
+  END {
+    if (available == "" || limit == "" || committed == "" || limit < committed) {
+      print "Cannot verify available memory and commit headroom." > "/dev/stderr"
+      exit 1
+    }
+    printf "Available memory: %.2f GiB\nCommit headroom: %.2f GiB\n", available / 1048576, (limit - committed) / 1048576
+  }
+' /proc/meminfo
+df -Pk . | awk 'NR == 2 { printf "Repository filesystem free: %.2f GiB\n", $4 / 1048576 }'
+```
+
+Require `x86_64` architecture, at least `1.00` GiB of available memory, at least `1.00` GiB of commit headroom, and at least `1.00` GiB free on the repository filesystem. The repository gate checks these same capacity floors before it starts compilation and uses one Cargo job.
+
 ## Run a locally generated archive
 
 Use the exact archive path printed by the gate. These commands do not change `PATH`, install a service, access model files or invoke an inference runtime.
