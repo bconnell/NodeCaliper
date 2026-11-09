@@ -2,7 +2,7 @@
 
 This walkthrough shows NodeCaliper's current local capabilities without opening a model or starting an inference runtime. Use an already built or installed NodeCaliper executable. The repository does not currently publish prebuilt downloads or signed installers; see the [installation guide](INSTALLATION.md).
 
-The four-command Windows smoke was run successfully on 2026-11-07. See the [exact validation evidence](VALIDATION.md#windows-quick-cli-demonstration-2026-11-07) for candidate provenance and limits.
+The four-command Windows smoke was rerun on 2026-11-08 against the existing local release executable. See the [exact validation evidence](VALIDATION.md#current-main-windows-quick-cli-demo-2026-11-08) for its hash, assertions, and limits.
 
 Run these commands in PowerShell or a POSIX shell:
 

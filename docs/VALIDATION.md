@@ -354,6 +354,12 @@ The packaging helper suite was first invoked without the required repository-loc
 
 Since the full native Windows gate on exact candidate `7fa386625e3eb79cd67d1dae758a6f61cc52a9aa`, only `README.md` and files under `docs/` changed; the manifest, lockfile, Rust source, tests, validation scripts and workflows are unchanged. This preserves the earlier source-gate evidence but does not provide a fresh text-quality run against the newest documentation. No source change was made, and local `main` remained equal to `origin/main` after this check.
 
+### Current-main Windows quick CLI demo — 2026-11-08
+
+The four commands documented in [DEMO.md](DEMO.md) were run serially against the existing local Windows release executable, SHA-256 `ADE2600C9F198CB3402E16544F4C9AE576E6D55378F9693324AFCD4D2056DEB2`. At the time, clean local and remote `main` were at `85e2b2aee9879a2031640b4fd1fbb444b27bc5bd`. The executable was not rebuilt for this check. `--version` reported NodeCaliper 0.1.0; `inspect --json` parsed as schema 1 `hardware_snapshot`; `evaluate --model-bytes 4294967296 --json` parsed as `memory_budget_estimate` with `inference_verified: false`; and `cpu-probe --iterations 10000 --json` parsed as `cpu_integer_probe` with 10,000 iterations and `inference_benchmark: false`.
+
+Host-specific inspection output was parsed in memory and not saved. No model file was opened and no inference runtime was launched. This is a smoke of the existing executable and documented workflow, not a fresh build, package/install result, real inference measurement, or full local gate on the latest documentation. The source-gate scope and current-doc text-quality limitation are recorded above.
+
 ## Remaining release evidence
 
 Bare-metal Linux hardware and installation, real inference with a suitable selected runtime/model pair, representative low-end and shared-GPU measurements, held-out local-first calibration, runtime privacy observation, legal/license clearance, signed distribution and release artifacts remain open. The specified model exceeds this host's total physical RAM, and no `llama-bench.exe` was found in the authorized runtime installation; inference was not launched. The repository has no published release. The MVP remains in development and is not release accepted.
