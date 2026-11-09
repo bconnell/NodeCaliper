@@ -374,6 +374,10 @@ The workflow ran its five text-quality tests on exact revision `c1321766`; the e
 
 No fresh Clippy, Rust build, or release/package/install gate ran in this follow-up. Free physical RAM was 0.54 GiB before cached unit tests and the later latest-state sample was 0.46 GiB, below the wrapper's 1 GiB minimum; virtual memory and commit headroom exceeded 1 GiB. No Cargo or Rust compiler process was started.
 
+### Local Windows hardware-inspection cross-check — 2026-11-09
+
+The existing release executable (`target/check/release/nodecaliper.exe`, SHA-256 `ADE2600C9F198CB3402E16544F4C9AE576E6D55378F9693324AFCD4D2056DEB2`) ran `inspect --json` on the Windows x64 host. Its schema was version 1 and its memory source was `windows_global_memory_status`. The reported logical processor count matched `.NET Environment.ProcessorCount`; total physical memory exactly matched `Win32_ComputerSystem`; available physical memory differed by 2 MiB from `Win32_OperatingSystem.FreePhysicalMemory`. The DXGI inventory was complete and its adapter name overlapped the `Win32_VideoController` inventory. The report kept `model_gpu_fit_verified` and `runtime_gpu_allocation_measured` false. Raw JSON, adapter names and absolute hardware measurements were not retained. No model was opened and no runtime was launched. This is a point-in-time cross-check using an existing executable, not a fresh build, constrained-hardware survey, model-fit validation or inference result.
+
 ## Remaining release evidence
 
 Bare-metal Linux hardware and installation, real inference with a suitable selected runtime/model pair, representative low-end and shared-GPU measurements, held-out local-first calibration, runtime privacy observation, legal/license clearance, signed distribution and release artifacts remain open. The specified model exceeds this host's total physical RAM, and no `llama-bench.exe` was found in the authorized runtime installation; inference was not launched. The repository has no published release. The MVP remains in development and is not release accepted.
