@@ -48,7 +48,8 @@ This workflow is not implemented and no prediction is calibrated today. The imme
 
 ## Public usefulness
 * Compare reproducible measurements across hardware classes without exposing private machine data
-* Publish validation methodology and opt-in, consented sample data
+* Publish validation methodology and synthetic examples; imported source reports remain under the user's control and are not uploaded by NodeCaliper
+* Treat multi-host sample contributions as optional future work requiring explicit consent, privacy review and independent validation
 * Evaluate prediction quality on held-out machines and abstain from unreliable predictions
 * Publish practical guides for affordable systems and powerful workstations; pursue larger-model and multi-GPU measurement only with appropriate evidence
 
