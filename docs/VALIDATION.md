@@ -346,6 +346,14 @@ The new Windows preflight block in `docs/INSTALLATION.md` was run under native W
 
 The Linux preflight block passed `bash -n` under Git Bash. This checks shell syntax only; it did not read Linux `/proc/meminfo` or run `df` on Linux. The Rust text-quality suite and native build gate were not run on commit `d96397b`, because free physical RAM remained below the local gate's 1 GiB floor.
 
+### Current-main focused package test — 2026-11-08
+
+On clean, synchronized `main` at `563cd5853ad2869ac9aed522f657fd72807c7153`, native Windows PowerShell 5.1 ran `scripts/check.ps1`. It exited 1 at the 1 GiB available-physical-RAM safeguard after a 0.41 GiB reading, before Cargo or any build stage. A fresh reading after focused checks was 0.92 GiB; C: had 69.54 GiB free. No full gate is claimed for this documentation revision.
+
+The packaging helper suite was first invoked without the required repository-local `CARGO_TARGET_DIR` and failed during test setup before exercising its cases. It was rerun as `py.exe -3 -B tests/test_package_binary.py` with a process-scoped `CARGO_TARGET_DIR` confined to the existing non-reparse `target/check` directory; the prior environment value was restored afterward. All 15 cases completed: 14 passed and the Windows symlink privilege-dependent case was skipped. The suite exited 0 and its temporary directories were removed.
+
+Since the full native Windows gate on exact candidate `7fa386625e3eb79cd67d1dae758a6f61cc52a9aa`, only `README.md` and files under `docs/` changed; the manifest, lockfile, Rust source, tests, validation scripts and workflows are unchanged. This preserves the earlier source-gate evidence but does not provide a fresh text-quality run against the newest documentation. No source change was made, and local `main` remained equal to `origin/main` after this check.
+
 ## Remaining release evidence
 
 Bare-metal Linux hardware and installation, real inference with a suitable selected runtime/model pair, representative low-end and shared-GPU measurements, held-out local-first calibration, runtime privacy observation, legal/license clearance, signed distribution and release artifacts remain open. The specified model exceeds this host's total physical RAM, and no `llama-bench.exe` was found in the authorized runtime installation; inference was not launched. The repository has no published release. The MVP remains in development and is not release accepted.
