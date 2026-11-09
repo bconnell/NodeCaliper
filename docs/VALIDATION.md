@@ -340,6 +340,12 @@ The existing release executable (SHA-256 `ADE2600C9F198CB3402E16544F4C9AE576E6D5
 
 Native Windows PowerShell 5.1 invoked `scripts/check.ps1`, which exited 1 at the configured preflight after observing 0.62 GiB free physical RAM against its 1 GiB minimum. No Cargo build started. The retained local log is `target/check/nodecaliper-full-gate-preflight-20261108.log` (SHA-256 `0035FEDC3384C39C126A841CE7EA766919F7C6B752F4C988B0C116159DC5AF1E`). Later measurements ranged from 0.43 to 0.67 GiB free physical RAM. The full native gate, including Clippy, fresh compilation, release/package installation, and the current-document text-quality suite, remains incomplete. No model or inference runtime was launched; the selected 6.67 GiB model was not run.
 
+### Read-only source-install preflight documentation — `d96397b` — 2026-11-08
+
+The new Windows preflight block in `docs/INSTALLATION.md` was run under native Windows PowerShell 5.1. It reported 0.41 GiB of available physical RAM, 6.16 GiB of available virtual memory, 6.14 GiB of commit headroom, 68.49 GiB free on the repository drive, and `AMD64`. Available physical RAM is below the documented 1 GiB minimum, so no build was started. Static checks for the README link and anchor, preflight fields, documentation targets, and `git diff --check` passed.
+
+The Linux preflight block passed `bash -n` under Git Bash. This checks shell syntax only; it did not read Linux `/proc/meminfo` or run `df` on Linux. The Rust text-quality suite and native build gate were not run on commit `d96397b`, because free physical RAM remained below the local gate's 1 GiB floor.
+
 ## Remaining release evidence
 
 Bare-metal Linux hardware and installation, real inference with a suitable selected runtime/model pair, representative low-end and shared-GPU measurements, held-out local-first calibration, runtime privacy observation, legal/license clearance, signed distribution and release artifacts remain open. The specified model exceeds this host's total physical RAM, and no `llama-bench.exe` was found in the authorized runtime installation; inference was not launched. The repository has no published release. The MVP remains in development and is not release accepted.
