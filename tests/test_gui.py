@@ -131,7 +131,7 @@ class HttpTests(unittest.TestCase):
         with patch.object(gui, "run_command") as runner:
             status, _, _ = self.request("/api/benchmark", {})
             self.assertEqual(status, 404)
-            status, _, _ = self.request("/api/inspect", {"padding": "X" * 2500})
+            status, _, _ = self.request("/api/inspect", {"padding": "X" * (gui.MAX_BODY_BYTES + 1)})
             self.assertEqual(status, 413)
             runner.assert_not_called()
 
