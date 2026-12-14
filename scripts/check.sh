@@ -107,6 +107,8 @@ cargo build --release --locked
 
 bin="$check_target/release/nodecaliper"
 test -x "$bin"
+NODECALIPER_GUI_BINARY="$(pwd)/$bin" python3 -B tests/test_gui.py
+echo 'Local browser GUI tests and real CLI smoke passed.'
 
 inspect_output=$("$bin" inspect --json)
 evaluate_output=$("$bin" evaluate --model-bytes 1048576 --json)
