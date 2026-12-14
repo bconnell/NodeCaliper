@@ -98,6 +98,7 @@ printf 'NodeCaliper source revision: %s\n' "$revision"
 rustc --version
 cargo --version
 python3 -B tests/test_package_binary.py
+python3 -B tests/test_artifact_inventory.py
 
 cargo fmt --all -- --check
 cargo clippy --all-targets --locked -- -D warnings
