@@ -2,7 +2,6 @@
 
 use serde_json::{json, Value};
 
-pub const MAX_ADAPTERS: usize = 16;
 const MAX_DISPLAY_NAME_CHARS: usize = 128;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -116,7 +115,7 @@ fn sanitize_display_name(raw: &str) -> Option<String> {
 
 #[cfg(any(test, target_os = "linux"))]
 mod linux {
-    use super::{sanitize_display_name, Adapter, MemoryObservation, MAX_ADAPTERS};
+    use super::{sanitize_display_name, Adapter, MemoryObservation};
     #[cfg(target_os = "linux")]
     use super::{Inventory, InventoryStatus};
     use std::ffi::OsStr;
@@ -136,8 +135,6 @@ mod linux {
     const CLASS_DRM: &str = "/sys/class/drm";
     #[cfg(target_os = "linux")]
     const SYS_DEVICES: &str = "/sys/devices";
-    #[cfg(target_os = "linux")]
-    const MAX_DIRECTORY_ENTRIES: usize = 64;
 
     #[cfg(target_os = "linux")]
     pub fn capture() -> Inventory {
@@ -146,7 +143,7 @@ mod linux {
 
     #[cfg(target_os = "linux")]
     fn collect_from_roots(class_drm: &Path, sys_devices: &Path) -> Inventory {
-        let mut entries = match fs::read_dir(class_drm) {
+        let entries = match fs::read_dir(class_drm) {
             Ok(entries) => entries,
             Err(_) => return Inventory::unavailable(SOURCE),
         };
@@ -155,39 +152,32 @@ mod linux {
             Err(_) => return Inventory::unavailable(SOURCE),
         };
 
-        let mut directory_entries = Vec::with_capacity(MAX_DIRECTORY_ENTRIES);
+        // Enumerate every kernel-reported card, allocating only as resources permit.
+        // Non-card DRM entries do not consume inventory capacity.
+        let mut directory_entries = Vec::new();
         let mut partial = false;
-        let mut exhausted = false;
-        for _ in 0..MAX_DIRECTORY_ENTRIES {
-            match entries.next() {
-                Some(Ok(entry)) => directory_entries.push(entry),
-                Some(Err(_)) => {
-                    partial = true;
-                    exhausted = true;
-                    break;
+        for entry in entries {
+            match entry {
+                Ok(entry) => {
+                    if !is_card_entry(&entry.file_name()) {
+                        continue;
+                    }
+                    if directory_entries.try_reserve(1).is_err() {
+                        partial = true;
+                        break;
+                    }
+                    directory_entries.push(entry);
                 }
-                None => {
-                    exhausted = true;
+                Err(_) => {
+                    partial = true;
                     break;
                 }
             }
-        }
-        if !exhausted && entries.next().is_some() {
-            partial = true;
         }
         directory_entries.sort_by_key(|entry| entry.file_name());
 
-        let mut adapters = Vec::with_capacity(MAX_ADAPTERS);
+        let mut adapters = Vec::new();
         for entry in directory_entries {
-            let name = entry.file_name();
-            if !is_card_entry(&name) {
-                continue;
-            }
-            if adapters.len() == MAX_ADAPTERS {
-                partial = true;
-                break;
-            }
-
             let device_link = entry.path().join("device");
             let device_root = match fs::canonicalize(&device_link) {
                 Ok(path) if path.starts_with(&devices_root) => path,
@@ -198,6 +188,10 @@ mod linux {
             };
             let (adapter, adapter_partial) = parse_linux_device(&device_root);
             partial |= adapter_partial;
+            if adapters.try_reserve(1).is_err() {
+                partial = true;
+                break;
+            }
             adapters.push(adapter);
         }
 
@@ -505,9 +499,9 @@ mod linux {
         }
 
         #[test]
-        fn adapter_directory_cap_is_sixteen() {
-            assert_eq!(MAX_ADAPTERS, 16);
+        fn identifies_card_entries_without_a_fixed_index_ceiling() {
             assert!(is_card_entry(&OsString::from("card15")));
+            assert!(is_card_entry(&OsString::from("card4096")));
             assert!(!is_card_entry(&OsString::from("card0-HDMI-A-1")));
             assert!(!is_card_entry(&OsString::from("renderD128")));
         }
@@ -521,7 +515,6 @@ mod windows {
     use std::ptr;
 
     const SOURCE: &str = "windows_dxgi";
-    const MAX_ADAPTERS: u32 = 16;
     const DXGI_ADAPTER_FLAG_SOFTWARE: u32 = 2;
     const DXGI_ERROR_NOT_FOUND: i32 = 0x887a0002u32 as i32;
     const FACTORY_ENUM_ADAPTERS1_SLOT: usize = 12;
@@ -616,10 +609,11 @@ mod windows {
         let mut inventory = Inventory {
             status: InventoryStatus::Complete,
             source: SOURCE,
-            adapters: Vec::with_capacity(super::MAX_ADAPTERS),
+            adapters: Vec::new(),
         };
 
-        for index in 0..MAX_ADAPTERS {
+        let mut index = 0u32;
+        loop {
             let mut adapter_pointer = ptr::null_mut();
             // SAFETY: factory is a live IDXGIFactory1 and the output slot is writable.
             let result = unsafe { enumerate(factory.0, index, &mut adapter_pointer) };
@@ -649,18 +643,20 @@ mod windows {
             // SAFETY: adapter is a live IDXGIAdapter1 and description is correctly sized.
             if unsafe { get_desc(adapter.0, &mut description) } < 0 {
                 inventory.status = InventoryStatus::Partial;
-                if index + 1 == MAX_ADAPTERS {
+            } else if let Some(adapter) = adapter_from_desc(&description) {
+                if inventory.adapters.try_reserve(1).is_err() {
+                    inventory.status = InventoryStatus::Partial;
                     break;
                 }
-                continue;
-            }
-            if let Some(adapter) = adapter_from_desc(&description) {
                 inventory.adapters.push(adapter);
             }
-            if index + 1 == MAX_ADAPTERS {
+            // DXGI uses a u32 index. Stop at its numeric boundary, not an
+            // arbitrary product limit, and disclose an incomplete inventory.
+            let Some(next_index) = index.checked_add(1) else {
                 inventory.status = InventoryStatus::Partial;
                 break;
-            }
+            };
+            index = next_index;
         }
         inventory
     }
