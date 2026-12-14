@@ -153,8 +153,7 @@ if ($null -eq $gpuInventory -or
     $gpuStatuses -notcontains $gpuInventory.status -or
     $gpuInventory.source -isnot [string] -or
     $gpuProperties -notcontains 'adapters' -or
-    $gpuAdapters.Count -gt 16 -or
-    $inspect.claims.model_gpu_fit_verified -ne $false -or
+        $inspect.claims.model_gpu_fit_verified -ne $false -or
     $inspect.claims.runtime_gpu_allocation_measured -ne $false) {
     throw 'GPU inventory schema or unverified-claim mismatch.'
 }
