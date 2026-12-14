@@ -237,7 +237,7 @@ gpu = records[0].get("gpu_inventory")
 assert isinstance(gpu, dict)
 assert gpu.get("status") in {"complete", "partial", "unavailable"}
 assert isinstance(gpu.get("source"), str)
-assert isinstance(gpu.get("adapters"), list) and len(gpu["adapters"]) <= 16
+assert isinstance(gpu.get("adapters"), list)
 claims = records[0].get("claims", {})
 assert claims.get("model_gpu_fit_verified") is False
 assert claims.get("runtime_gpu_allocation_measured") is False

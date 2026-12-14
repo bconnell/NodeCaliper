@@ -10,7 +10,7 @@ The broader design includes larger model targets and high-end and multi-GPU syst
 
 ## What you can do
 
-* Inspect OS, architecture, logical processor count, available physical memory and a bounded GPU adapter inventory where supported.
+* Inspect OS, architecture, logical processor count, available physical memory and an OS-reported GPU adapter inventory where supported.
 * Compare a supplied model file size against a configurable physical-memory budget.
 * Run a short, intentionally bounded integer CPU diagnostic.
 * Recognize a little-endian GGUF v2/v3 file header through a bounded 24-byte read.
@@ -121,7 +121,7 @@ The benchmark preflight does not pin the model file through launch. The runtime 
 
 Linux reads MemTotal and MemAvailable from /proc/meminfo. Windows uses GlobalMemoryStatusEx. Unknown or inaccessible memory data is reported as unavailable, never inferred from installed memory alone. CPU information uses Rust's available_parallelism, which can be restricted by process scheduling limits.
 
-GPU inventory uses DXGI on Windows and bounded DRM sysfs reads on Linux. Windows reports adapter descriptions, vendor/device IDs and DXGI dedicated-video, dedicated-system and shared-system capacities. The shared-system value is the maximum system memory the adapter may consume; it is not free memory. Linux reports DRM adapter IDs and a bounded product name when available. For AMDGPU, it also reports driver-provided VRAM, visible-VRAM and GTT capacity/use counters; other driver values remain unknown. Inventory is capped at 16 adapters, display names at 128 characters and each Linux attribute read at 256 bytes. Missing, inaccessible or malformed fields remain `null`; the inventory status says `complete`, `partial` or `unavailable`.
+GPU inventory uses DXGI on Windows and bounded DRM sysfs reads on Linux. Windows reports adapter descriptions, vendor/device IDs and DXGI dedicated-video, dedicated-system and shared-system capacities. The shared-system value is the maximum system memory the adapter may consume; it is not free memory. Linux reports DRM adapter IDs and a bounded product name when available. For AMDGPU, it also reports driver-provided VRAM, visible-VRAM and GTT capacity/use counters; other driver values remain unknown. Inventory enumerates as many adapters as the operating system and available memory permit, without a fixed count ceiling. Display names remain limited to 128 characters and each Linux attribute read to 256 bytes. Missing, inaccessible or malformed fields remain `null`; the inventory status says `complete`, `partial` or `unavailable`.
 
 These observations describe adapters and driver-wide memory accounting. They do not classify an adapter as integrated or discrete, establish what a selected runtime can use, measure memory allocated by that runtime, or show that a model fits. Requested benchmark GPU layers remain a separate setting. Inventory is collected locally for the requested report; adapter names and vendor/device IDs can identify hardware, but NodeCaliper does not transmit them. It omits adapter LUIDs, PnP paths and serial numbers.
 
