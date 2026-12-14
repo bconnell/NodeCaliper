@@ -282,5 +282,71 @@ class NativeCliTests(unittest.TestCase):
             worker.join(timeout=5)
 
 
+    def test_real_gguf_header_summary_and_structure_through_gui(self):
+        binary = os.environ.get("NODECALIPER_GUI_BINARY")
+        if not binary:
+            self.skipTest("Native release gate supplies binary path")
+        executable = gui.resolve_binary(binary)
+
+        def gguf_string(value):
+            encoded = value.encode("ascii")
+            return struct.pack("<Q", len(encoded)) + encoded
+
+        fixture = bytearray(b"GGUF")
+        fixture.extend(struct.pack("<IQQ", 3, 1, 2))
+        for key, value in (("general.name", "not-for-public-report"),
+                           ("general.architecture", "llama")):
+            fixture.extend(gguf_string(key))
+            fixture.extend(struct.pack("<I", 8))
+            fixture.extend(gguf_string(value))
+        fixture.extend(gguf_string("private.tensor.name"))
+        fixture.extend(struct.pack("<IQIQ", 1, 32, 2, 0))
+        fixture.extend(bytes((-len(fixture)) % 32))
+        fixture.extend(bytes(range(1, 19)))
+
+        with tempfile.TemporaryDirectory(prefix="nodecaliper-gui-gguf-") as folder:
+            model = Path(folder) / "synthetic.gguf"
+            model.write_bytes(fixture)
+            expected = {"model-header": "model_header",
+                        "model-summary": "model_metadata_summary",
+                        "model-validate": "gguf_structure_validation"}
+            for action, kind in expected.items():
+                result = gui.run_command(executable, action, {"path": str(model)})
+                self.assertEqual(result["schema_version"], 1)
+                self.assertEqual(result["kind"], kind)
+                self.assertNotIn(str(model), json.dumps(result))
+                self.assertNotIn("not-for-public-report", json.dumps(result))
+            self.assertTrue(gui.run_command(executable, "model-validate",
+                                            {"path": str(model)})["structure_validated"])
+            corrupted = Path(folder) / "invalid.gguf"
+            corrupted.write_bytes(b"BAD")
+            with self.assertRaises(RuntimeError):
+                gui.run_command(executable, "model-validate", {"path": str(corrupted)})
+
+            server = gui.LocalServer(executable)
+            worker = threading.Thread(target=server.serve_forever,
+                                      kwargs={"poll_interval": 0.05}, daemon=True)
+            worker.start()
+            try:
+                payload = json.dumps({"path": str(model)}).encode("utf-8")
+                request = Request(server.origin + "/api/model-validate", method="POST",
+                                  data=payload,
+                                  headers={
+                                      "Host": "127.0.0.1:{}".format(server.server_port),
+                                      "Origin": server.origin,
+                                      "X-NodeCaliper-Token": server.token,
+                                      "Content-Type": "application/json",
+                                  })
+                with urlopen(request, timeout=15) as response:
+                    self.assertEqual(response.status, 200)
+                    body = response.read()
+                self.assertTrue(json.loads(body)["structure_validated"])
+                self.assertNotIn(str(model).encode("utf-8"), body)
+            finally:
+                server.shutdown()
+                server.server_close()
+                worker.join(timeout=5)
+
+
 if __name__ == "__main__":
     unittest.main()
