@@ -103,6 +103,26 @@ Replace `<id>` and `<version>` with the values in the printed archive path. The 
 
 The inspection command reports hardware details locally. Treat its JSON as potentially identifying information before copying or publishing it. NodeCaliper does not upload the report.
 
+## Generated artifact disk accounting
+
+The repository provides a **read-only** accounting command for the generated `target/` and `out/` directories. It is designed to distinguish build accumulation from source files, without repeating unsafe cleanup attempts or traversing unrelated personal directories.
+
+On Windows PowerShell 5.1 or later, from the repository root:
+
+```powershell
+python -B scripts/artifact_inventory.py
+```
+
+On Linux:
+
+```sh
+python3 -B scripts/artifact_inventory.py
+```
+
+The result is one small JSON object containing file counts, directory counts and **logical file bytes** for each artifact root, plus counts of skipped links or reparse points and unreadable entries. It does not print individual file names or absolute host paths, and it does **not** delete or change anything. Windows and Linux tests verify its behavior on disposable fixtures.
+
+The accounting intentionally ignores source code, Git history, and directories outside `target/` and `out/`. It does not measure actual filesystem allocation or free disk capacity. A partial result is not a zero-byte result. This tool is not a deletion authorization; retain active builds, unique evidence, and unpublished work. Large footprint alone does not justify cleanup.
+
 ## Current distribution boundary
 
 These archives are validation outputs, not a release channel. Their existence does not clear third-party license compatibility, establish a legal review, provide a signature or attest reproducible compiler output. The release-acceptance document records unresolved license and platform questions. Do not treat a local or hosted gate archive as an approved public release.
