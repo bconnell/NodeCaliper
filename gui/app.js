@@ -14,7 +14,7 @@ function toast(message) {
 }
 async function request(action, data) {
   const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), 30000);
+  const timer = setTimeout(() => controller.abort(), action === 'model-validate' ? 90000 : 30000);
   try {
     const result = await fetch('/api/' + action, {
       method: 'POST',
@@ -174,9 +174,76 @@ async function probe(event) {
     toast(error.message);
   } finally { busy(button, false, 'Running…', 'Run CPU probe →'); }
 }
+async function inspectModel(event) {
+  event.preventDefault();
+  const path = byId('model-path').value.trim();
+  if (!path || path.length > 1024) {
+    put('model-status', 'A valid local path is required');
+    put('model-description', 'Enter an absolute path to a GGUF file that already exists on this computer.');
+    return;
+  }
+  const action = event.submitter?.dataset.modelAction || 'model-header';
+  if (!['model-header', 'model-summary', 'model-validate'].includes(action)) {
+    toast('Unsupported model inspection operation');
+    return;
+  }
+  const buttons = document.querySelectorAll('#model-form button');
+  for (const button of buttons) button.disabled = true;
+  put('model-status', 'Inspecting selected model…');
+  put('model-description', 'Reading only the requested GGUF information on this computer.');
+  put('model-tag', 'WORKING');
+  byId('model-tag').className = 'pill muted';
+  try {
+    const result = await request(action, {path});
+    const lines = [];
+    let summary;
+    if (action === 'model-header' && result.kind === 'model_header') {
+      summary = 'GGUF header read';
+      lines.push('Format: GGUF v' + result.format_version);
+      lines.push('Declared tensors: ' + result.tensor_count);
+      lines.push('Metadata entries: ' + result.metadata_entry_count);
+      lines.push('Parsed header bytes: ' + result.parsed_header_bytes);
+    } else if (action === 'model-summary' && result.kind === 'model_metadata_summary') {
+      summary = result.metadata_scan_complete ? 'Metadata summary complete' : 'Partial metadata summary';
+      lines.push('Architecture: ' + (result.architecture ?? 'Not reported'));
+      lines.push('File type code: ' + (result.file_type ?? 'Not reported'));
+      lines.push('Metadata scanned: ' + result.metadata_entries_scanned + ' / ' + result.metadata_entries_declared);
+      lines.push('Metadata scan complete: ' + (result.metadata_scan_complete === true ? 'Yes' : 'No'));
+    } else if (action === 'model-validate' && result.kind === 'gguf_structure_validation') {
+      if (result.structure_validated !== true || result.tensor_payloads_read !== false ||
+          result.contents_validated !== false || result.runtime_compatibility_verified !== false) {
+        throw new Error('GGUF validation returned inconsistent verification claims');
+      }
+      summary = 'GGUF structure validated';
+      lines.push('Metadata scanned: ' + result.metadata_entries_scanned);
+      lines.push('Tensor entries scanned: ' + result.tensor_entries_scanned);
+      lines.push('Alignment: ' + result.alignment_bytes + ' bytes');
+      lines.push('Tensor contents verified: No');
+      lines.push('Runtime compatibility verified: No');
+    } else {
+      throw new Error('Unexpected model inspection result');
+    }
+    put('model-status', summary);
+    put('model-description', 'Read-only local inspection. Model authenticity, weight integrity, runtime compatibility and actual inference are not verified.');
+    put('model-output', lines.join('\n'));
+    put('model-tag', 'REPORT READY');
+    byId('model-tag').className = 'pill positive';
+  } catch (error) {
+    put('model-status', 'Model inspection failed');
+    put('model-description', error.message);
+    put('model-output', 'No verified model findings for this attempt.');
+    put('model-tag', 'ERROR');
+    byId('model-tag').className = 'pill negative';
+    toast(error.message);
+  } finally {
+    for (const button of buttons) button.disabled = false;
+  }
+}
+
 byId('refresh').addEventListener('click', refresh);
 byId('estimate-form').addEventListener('submit', estimate);
 byId('probe-form').addEventListener('submit', probe);
+byId('model-form').addEventListener('submit', inspectModel);
 for (const item of document.querySelectorAll('.nav-item')) {
   item.addEventListener('click', () => {
     const old = document.querySelector('.nav-item.active');

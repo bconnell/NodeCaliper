@@ -2,8 +2,8 @@
 # SPDX-License-Identifier: MPL-2.0
 """Private local browser GUI for the existing NodeCaliper executable.
 
-Only hardware inspection, memory estimation and the bounded CPU probe can run.
-No telemetry, inference, external listener or account is involved.
+Only explicit, read-only hardware assessment and GGUF inspection commands run.
+No telemetry, inference, external network listener or account is involved.
 """
 from __future__ import annotations
 
@@ -21,7 +21,7 @@ import webbrowser
 
 ROOT = Path(__file__).resolve().parent.parent
 ASSETS = ROOT / "gui"
-MAX_BODY_BYTES = 2048
+MAX_BODY_BYTES = 8192
 MAX_OUTPUT_BYTES = 2 * 1024 * 1024
 MAX_ITERATIONS = 5_000_000
 MAX_UINT64 = (1 << 64) - 1
@@ -81,6 +81,15 @@ def command_arguments(action: str, data: object) -> list[str]:
         if set(data) != {"iterations"}:
             raise ValueError("Unexpected CPU probe parameters")
         return ["cpu-probe", "--iterations", str(_integer(data["iterations"], 1, MAX_ITERATIONS)), "--json"]
+    if action in ("model-header", "model-summary", "model-validate"):
+        if set(data) != {"path"}:
+            raise ValueError("One explicit local model path is required")
+        model_path = data["path"]
+        if (not isinstance(model_path, str) or not 1 <= len(model_path) <= 1024
+                or any(ord(char) < 32 or ord(char) == 127 for char in model_path)
+                or not Path(model_path).is_absolute()):
+            raise ValueError("Enter an absolute local model file path")
+        return [action, "--file", model_path, "--json"]
     raise ValueError("Unsupported action")
 
 
@@ -90,7 +99,8 @@ def run_command(binary: Path, action: str, data: object) -> dict:
     try:
         result = subprocess.run([str(binary)] + args, stdin=subprocess.DEVNULL,
                                 stdout=subprocess.PIPE, stderr=subprocess.PIPE,
-                                timeout=20 if action == "cpu-probe" else 12,
+                                timeout={"cpu-probe": 20, "model-summary": 30,
+                                         "model-validate": 60}.get(action, 12),
                                 creationflags=flags, check=False)
     except subprocess.TimeoutExpired as exc:
         raise RuntimeError("The local command exceeded its bounded execution time") from exc
@@ -105,7 +115,9 @@ def run_command(binary: Path, action: str, data: object) -> dict:
     except (ValueError, UnicodeDecodeError) as exc:
         raise RuntimeError("NodeCaliper did not return valid JSON") from exc
     expected = {"inspect": "hardware_snapshot", "evaluate": "memory_budget_estimate",
-                "cpu-probe": "cpu_integer_probe"}[action]
+                "cpu-probe": "cpu_integer_probe", "model-header": "model_header",
+                "model-summary": "model_metadata_summary",
+                "model-validate": "gguf_structure_validation"}[action]
     if not isinstance(value, dict) or value.get("schema_version") != 1 or value.get("kind") != expected:
         raise RuntimeError("NodeCaliper returned an unexpected report schema")
     return value
@@ -204,7 +216,9 @@ class RequestHandler(BaseHTTPRequestHandler):
             self._json(413, {"error": "Request too large or empty"})
             return
         action = {"/api/inspect": "inspect", "/api/evaluate": "evaluate",
-                  "/api/cpu-probe": "cpu-probe"}.get(self.path)
+                  "/api/cpu-probe": "cpu-probe", "/api/model-header": "model-header",
+                  "/api/model-summary": "model-summary",
+                  "/api/model-validate": "model-validate"}.get(self.path)
         if action is None:
             self._json(404, {"error": "Unsupported action"})
             return

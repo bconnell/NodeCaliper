@@ -30,13 +30,18 @@ The packaged executable is automatically discovered beside the scripts directory
 
 ## Live functionality
 
-The GUI invokes exactly three existing NodeCaliper CLI commands:
+The GUI exposes six existing, real NodeCaliper CLI operations:
 
-- Hardware inspection. It displays the OS-reported logical processors, available physical memory and GPU adapter observations.
-- Model size assessment. It compares entered model bytes, runtime overhead and reserved headroom with available physical RAM, clearly marking the result as an estimate rather than measured model fit.
-- CPU diagnostic. It invokes the bounded integer probe and displays the measured time and checksum, explicitly distinguishing it from AI inference.
+- Hardware inspection. It displays OS-reported processors, physical memory and GPU adapter observations.
+- Model size assessment. It compares entered model bytes, overhead and reserved headroom against observed available physical RAM. It remains an estimate.
+- CPU diagnostic. It invokes a bounded integer probe and displays elapsed execution time and checksum. It is not an inference benchmark.
+- GGUF header read. With an explicit, absolute local file path, it reads the supported GGUF version and declared counts.
+- GGUF metadata summary. It reports whitelisted model architecture/file-type metadata and whether the bounded scan completed.
+- GGUF structural validation. It checks bounded metadata/tensor-table structure and clearly separates structural success from payload integrity and runtime compatibility.
 
-It does not load GGUF weights, start an external runtime, download a model, measure GPU allocations or claim verified runtime compatibility. Those remain separate engineering activities.
+Enter the local model path in the GGUF inspector section, then choose **Read header**, **Read metadata**, or **Validate structure**. This is a path entry, not a browser file upload; no model bytes are sent to an external server or stored as a report by the GUI. Local file paths remain visible in the owner's input field; review screenshots before sharing. Invalid or inaccessible files report a failure instead of fake measurements.
+
+The GUI does not load GGUF weights into an inference runtime, launch an external inference engine, download a model, measure GPU allocations, certify weight integrity, or claim runtime compatibility. Real inference benchmark operation remains an explicitly selected CLI workflow, not a tested GUI capability.
 
 ## Security and privacy
 

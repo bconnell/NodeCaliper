@@ -20,6 +20,7 @@
       <a class="nav-item" href="#estimate"><span class="nav-symbol">◈</span> Model feasibility</a>
       <a class="nav-item" href="#diagnostics"><span class="nav-symbol">⌁</span> Diagnostics</a>
       <a class="nav-item" href="#devices"><span class="nav-symbol">▦</span> GPU inventory</a>
+      <a class="nav-item" href="#model-files"><span class="nav-symbol">▤</span> GGUF inspector</a>
       <a class="nav-item" href="#methodology"><span class="nav-symbol">ⓘ</span> Methodology</a>
     </nav>
     <div class="sidebar-bottom"><div class="privacy-orb"></div><div><strong>Local session</strong><small>No telemetry. No cloud account.</small></div></div>
@@ -42,6 +43,36 @@
       </div>
 
       <section class="panel device-panel" id="devices"><div class="panel-heading device-head"><div><div class="eyebrow small">03 / DEVICE OBSERVATIONS</div><h2>GPU inventory</h2><p>Adapter capabilities reported by the operating system. Not proof of model fit or available GPU allocation.</p></div><span id="device-source" class="pill muted">AWAITING DATA</span></div><div id="gpu-list" class="device-list"><div class="empty-state">Hardware inventory will appear after inspection.</div></div></section>
+      <section class="panel device-panel" id="model-files">
+        <div class="panel-heading device-head">
+          <div>
+            <div class="eyebrow small">04 / LOCAL MODEL INSPECTION</div>
+            <h2>Inspect a GGUF file</h2>
+            <p>Analyze a model already on this computer. Only metadata and structure are inspected. No model is loaded or downloaded.</p>
+          </div>
+          <span class="pill muted">READ ONLY</span>
+        </div>
+        <form id="model-form" class="model-form">
+          <label for="model-path">Absolute local file path</label>
+          <input id="model-path" name="model-path" type="text" maxlength="1024" required
+            placeholder="C:\Models\example.gguf" autocomplete="off" spellcheck="false"
+            aria-describedby="model-privacy">
+          <p class="fine-print" id="model-privacy">Enter a file path explicitly. Nothing is uploaded or stored. Verify that a selected model file is trusted.</p>
+          <div class="model-actions">
+            <button class="button button-outline" type="submit" data-model-action="model-header">Read header</button>
+            <button class="button button-outline" type="submit" data-model-action="model-summary">Read metadata</button>
+            <button class="button button-primary" type="submit" data-model-action="model-validate">Validate structure</button>
+          </div>
+        </form>
+        <div class="result model-result" aria-live="polite" aria-atomic="true">
+          <div class="result-top"><span class="result-label">MODEL INSPECTION RESULT</span>
+            <span class="pill muted" id="model-tag">NOT RUN</span>
+          </div>
+          <h3 id="model-status">No model inspected</h3>
+          <p id="model-description">Choose an existing GGUF file path to inspect its header, metadata or tensor-table structure. The model weights are not verified.</p>
+          <pre id="model-output" class="model-output" aria-label="Selected model findings">No model findings yet.</pre>
+        </div>
+      </section>
       <section class="methodology" id="methodology"><div class="method-icon">i</div><div><h3>Evidence before assumptions.</h3><p>Hardware data comes from your local operating system. Memory feasibility is a size-based estimate; the CPU probe is not an inference benchmark. NodeCaliper does not claim verified runtime compatibility, GPU allocations, calibration, or model inference performance from this interface. Everything runs locally with no telemetry.</p></div><span class="method-label">MEASUREMENT INTEGRITY</span></section>
       <footer class="footer"><span>NodeCaliper · Local AI Assessment Console</span><span>System data stays on this machine</span></footer>
     </div>

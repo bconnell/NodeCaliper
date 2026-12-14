@@ -5,6 +5,8 @@ import importlib.util
 import json
 import os
 import socket
+import struct
+import tempfile
 from pathlib import Path
 import subprocess
 import threading
@@ -30,6 +32,10 @@ class ValidationTests(unittest.TestCase):
                           "--reserve-mib", "1024", "--json"])
         with self.assertRaises(ValueError):
             gui.command_arguments("benchmark", {})
+        model = str(ROOT / "synthetic.gguf")
+        for action in ("model-header", "model-summary", "model-validate"):
+            self.assertEqual(gui.command_arguments(action, {"path": model}),
+                             [action, "--file", model, "--json"])
 
     def test_rejects_injections_invalid_numbers_and_unknown_options(self):
         for data in ({"model_bytes": 0, "overhead_mib": 0, "reserve_mib": 0},
@@ -44,6 +50,14 @@ class ValidationTests(unittest.TestCase):
                      {"iterations": "3"}, {"iterations": False}, {"iterations": 10, "runtime": "x"}):
             with self.assertRaises(ValueError):
                 gui.command_arguments("cpu-probe", data)
+        for action in ("model-header", "model-summary", "model-validate"):
+            for data in ({}, {"path": ""}, {"path": "./relative.gguf"},
+                         {"path": 5}, {"path": True},
+                         {"path": str(ROOT / "model.gguf") + "\n"},
+                         {"path": str(ROOT / "model.gguf"), "exec": "run"},
+                         {"path": str(ROOT / "model.gguf") * 300}):
+                with self.assertRaises(ValueError):
+                    gui.command_arguments(action, data)
 
     def test_child_errors_never_expose_paths(self):
         failed = subprocess.CompletedProcess([], 2, b"", b"C:\\private\\credentials")
@@ -117,7 +131,7 @@ class HttpTests(unittest.TestCase):
         with patch.object(gui, "run_command") as runner:
             status, _, _ = self.request("/api/benchmark", {})
             self.assertEqual(status, 404)
-            status, _, _ = self.request("/api/inspect", {"padding": "X" * 2500})
+            status, _, _ = self.request("/api/inspect", {"padding": "X" * (gui.MAX_BODY_BYTES + 1)})
             self.assertEqual(status, 413)
             runner.assert_not_called()
 
@@ -198,7 +212,20 @@ class HttpTests(unittest.TestCase):
         with patch.object(gui.subprocess, "run") as runner:
             status, _, _ = self.request("/api/evaluate", {"model_bytes": -1})
             self.assertEqual(status, 400)
+            status, _, _ = self.request("/api/model-validate", {"path": "../bad.gguf"})
+            self.assertEqual(status, 400)
             runner.assert_not_called()
+
+    def test_model_file_api_reaches_allowlisted_command(self):
+        report = {"schema_version": 1, "kind": "model_metadata_summary",
+                  "architecture": "llama", "metadata_scan_complete": True,
+                  "contents_validated": False}
+        model = str(ROOT / "example.gguf")
+        with patch.object(gui, "run_command", return_value=report) as runner:
+            status, data, _ = self.request("/api/model-summary", {"path": model})
+            self.assertEqual(status, 200)
+            self.assertEqual(json.loads(data), report)
+            runner.assert_called_once_with(self.server.binary, "model-summary", {"path": model})
 
 
 class NativeCliTests(unittest.TestCase):
@@ -253,6 +280,72 @@ class NativeCliTests(unittest.TestCase):
             server.shutdown()
             server.server_close()
             worker.join(timeout=5)
+
+
+    def test_real_gguf_header_summary_and_structure_through_gui(self):
+        binary = os.environ.get("NODECALIPER_GUI_BINARY")
+        if not binary:
+            self.skipTest("Native release gate supplies binary path")
+        executable = gui.resolve_binary(binary)
+
+        def gguf_string(value):
+            encoded = value.encode("ascii")
+            return struct.pack("<Q", len(encoded)) + encoded
+
+        fixture = bytearray(b"GGUF")
+        fixture.extend(struct.pack("<IQQ", 3, 1, 2))
+        for key, value in (("general.name", "not-for-public-report"),
+                           ("general.architecture", "llama")):
+            fixture.extend(gguf_string(key))
+            fixture.extend(struct.pack("<I", 8))
+            fixture.extend(gguf_string(value))
+        fixture.extend(gguf_string("private.tensor.name"))
+        fixture.extend(struct.pack("<IQIQ", 1, 32, 2, 0))
+        fixture.extend(bytes((-len(fixture)) % 32))
+        fixture.extend(bytes(range(1, 19)))
+
+        with tempfile.TemporaryDirectory(prefix="nodecaliper-gui-gguf-") as folder:
+            model = Path(folder) / "synthetic.gguf"
+            model.write_bytes(fixture)
+            expected = {"model-header": "model_header",
+                        "model-summary": "model_metadata_summary",
+                        "model-validate": "gguf_structure_validation"}
+            for action, kind in expected.items():
+                result = gui.run_command(executable, action, {"path": str(model)})
+                self.assertEqual(result["schema_version"], 1)
+                self.assertEqual(result["kind"], kind)
+                self.assertNotIn(str(model), json.dumps(result))
+                self.assertNotIn("not-for-public-report", json.dumps(result))
+            self.assertTrue(gui.run_command(executable, "model-validate",
+                                            {"path": str(model)})["structure_validated"])
+            corrupted = Path(folder) / "invalid.gguf"
+            corrupted.write_bytes(b"BAD")
+            with self.assertRaises(RuntimeError):
+                gui.run_command(executable, "model-validate", {"path": str(corrupted)})
+
+            server = gui.LocalServer(executable)
+            worker = threading.Thread(target=server.serve_forever,
+                                      kwargs={"poll_interval": 0.05}, daemon=True)
+            worker.start()
+            try:
+                payload = json.dumps({"path": str(model)}).encode("utf-8")
+                request = Request(server.origin + "/api/model-validate", method="POST",
+                                  data=payload,
+                                  headers={
+                                      "Host": "127.0.0.1:{}".format(server.server_port),
+                                      "Origin": server.origin,
+                                      "X-NodeCaliper-Token": server.token,
+                                      "Content-Type": "application/json",
+                                  })
+                with urlopen(request, timeout=15) as response:
+                    self.assertEqual(response.status, 200)
+                    body = response.read()
+                self.assertTrue(json.loads(body)["structure_validated"])
+                self.assertNotIn(str(model).encode("utf-8"), body)
+            finally:
+                server.shutdown()
+                server.server_close()
+                worker.join(timeout=5)
 
 
 if __name__ == "__main__":

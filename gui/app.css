@@ -9,3 +9,13 @@
 @media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}*,*:before,*:after{transition:none!important}}
 
 .vbar:nth-child(1){height:32%}.vbar:nth-child(2){height:56%}.vbar:nth-child(3){height:43%}.vbar:nth-child(4){height:74%}.vbar:nth-child(5){height:63%}.vbar:nth-child(6){height:90%}.vbar:nth-child(7){height:72%}.vbar:nth-child(8){height:100%}.vbar:nth-child(9){height:59%}.vbar:nth-child(10){height:83%}.vbar:nth-child(11){height:46%}.vbar:nth-child(12){height:70%}
+
+/* Real GGUF inspection. Fields remain usable without any scripted decorative charts. */
+.model-form{display:flex;flex-direction:column;gap:9px;margin-bottom:17px}
+.model-form input{margin-top:0;font-family:Consolas,"Cascadia Mono",monospace;font-size:12px}
+.model-form .fine-print{margin:0 0 6px;color:#8197b2;line-height:1.5}
+.model-actions{display:flex;flex-wrap:wrap;gap:10px}
+.model-actions .button{min-width:116px}
+.model-result h3{margin-top:12px}
+.model-output{margin:0;max-height:260px;overflow:auto;padding:12px 14px;border-radius:7px;background:#0a1320;border:1px solid #253851;color:#bdd9ff;font-size:11px;line-height:1.65;white-space:pre-wrap;overflow-wrap:anywhere}
+@media(max-width:700px){.model-actions .button{flex:1 1 140px}}
