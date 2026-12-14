@@ -15,6 +15,10 @@ on:
       - docs/MODEL_FORMATS.md
       - .github/workflows/linux.yml
       - scripts/check.ps1
+      - scripts/demo.ps1
+      - scripts/demo.sh
+      - scripts/artifact_inventory.py
+      - tests/test_artifact_inventory.py
       - scripts/check-package.ps1
       - scripts/check.sh
       - scripts/check-package.sh

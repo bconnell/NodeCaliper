@@ -121,6 +121,8 @@ try {
     if ($LASTEXITCODE -ne 0) { throw 'Cargo identification failed.' }
     & $pythonCommand.Source @pythonPrefix -B (Join-Path $repoRoot 'tests\test_package_binary.py')
     if ($LASTEXITCODE -ne 0) { throw 'Native package archive regression tests failed.' }
+    & $pythonCommand.Source @pythonPrefix -B (Join-Path $repoRoot 'tests\test_artifact_inventory.py')
+    if ($LASTEXITCODE -ne 0) { throw 'Read-only artifact inventory regression tests failed.' }
 
 & cargo fmt --all -- --check
 if ($LASTEXITCODE -ne 0) { throw 'cargo fmt failed.' }
@@ -181,6 +183,21 @@ $probe = $probeText | ConvertFrom-Json
 if ($probe.kind -ne 'cpu_integer_probe' -or $probe.inference_benchmark -ne $false) {
     throw 'CPU probe JSON schema mismatch.'
 }
+
+# Exercise the public-facing PowerShell demonstration on the exact release binary.
+# It prints a bounded receipt without exposing host or adapter identifiers.
+$demoOutput = @(& (Join-Path $PSScriptRoot 'demo.ps1') -ExecutablePath $exe)
+if ($demoOutput.Count -ne 1) {
+    throw 'The PowerShell demonstration did not return one receipt.'
+}
+$demoReceipt = ConvertFrom-Json -InputObject ([string]$demoOutput[0])
+if ($demoReceipt.kind -ne 'nodecaliper_demo_receipt' -or
+    $demoReceipt.status -ne 'passed' -or
+    $demoReceipt.real_inference_measured -ne $false -or
+    $demoReceipt.identifying_hardware_details_included -ne $false) {
+    throw 'The PowerShell demonstration receipt is inconsistent.'
+}
+Write-Output 'Privacy-safe PowerShell reviewer demonstration passed.'
 
 # Validate the actual release executable using a test-owned GGUF structure fixture.
 # Never create files outside Cargo's existing target directory.

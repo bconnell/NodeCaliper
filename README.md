@@ -39,7 +39,7 @@ The example estimate uses a supplied byte count; it does not inspect a model or 
 
 The complete platform check also builds a validation-only native archive, verifies its license files and hashes, extracts it, and launches the packaged executable. Local gate archives remain under the ignored `target/check/native-packages/` directory. GitHub Actions does not upload or retain them as workflow artifacts. See [installation and package details](docs/INSTALLATION.md).
 
-For a short, reproducible walkthrough of hardware inspection, a size estimate, and a bounded CPU probe, see the [quick CLI demo](docs/DEMO.md).
+For a short, reproducible walkthrough of hardware inspection, a size estimate, and a bounded CPU probe, see the [quick CLI demo](docs/DEMO.md). It also includes a privacy-safe Windows PowerShell 5.1 demonstration that runs against an existing executable, validates the JSON claims, and emits a short receipt without printing identifying hardware details. The Windows release gate runs the same demonstration automatically. A corresponding Linux shell demonstration is also exercised by the Linux release gate. Neither establishes real inference.
 
 ## Platform validation status
 
