@@ -140,7 +140,7 @@ class HttpTests(unittest.TestCase):
             self.assertIn(b"Connection: close", first_reply)
             status, script, _ = self.request("/app.js")
             self.assertEqual(status, 200)
-            self.assertIn(b"NodeCaliper", script) if b"NodeCaliper" in script else self.assertIn(b"inspect", script)
+            self.assertIn(b"inspect", script)
 
     def test_long_measurement_does_not_block_other_browser_resources(self):
         started = threading.Event()
@@ -214,6 +214,45 @@ class NativeCliTests(unittest.TestCase):
         self.assertIs(estimate["inference_verified"], False)
         probe = gui.run_command(path, "cpu-probe", {"iterations": 10000})
         self.assertIs(probe["inference_benchmark"], False)
+
+    def test_real_http_gui_routes_execute_native_cli(self):
+        binary = os.environ.get("NODECALIPER_GUI_BINARY")
+        if not binary:
+            self.skipTest("Native release gate supplies binary path")
+        path = gui.resolve_binary(binary)
+        server = gui.LocalServer(path)
+        worker = threading.Thread(target=server.serve_forever,
+                                  kwargs={"poll_interval": 0.05}, daemon=True)
+        worker.start()
+        try:
+            for route, data, expected in (
+                ("/api/inspect", {}, "hardware_snapshot"),
+                ("/api/evaluate", {"model_bytes": 4294967296,
+                                   "overhead_mib": 512, "reserve_mib": 1024},
+                 "memory_budget_estimate"),
+                ("/api/cpu-probe", {"iterations": 10000}, "cpu_integer_probe"),
+            ):
+                payload = json.dumps(data).encode("utf-8")
+                request = Request(server.origin + route, method="POST", data=payload,
+                                  headers={
+                                      "Host": "127.0.0.1:{}".format(server.server_port),
+                                      "Origin": server.origin,
+                                      "X-NodeCaliper-Token": server.token,
+                                      "Content-Type": "application/json",
+                                  })
+                with urlopen(request, timeout=10) as response:
+                    self.assertEqual(response.status, 200)
+                    document = json.loads(response.read())
+                self.assertEqual(document["schema_version"], 1)
+                self.assertEqual(document["kind"], expected)
+                if route == "/api/evaluate":
+                    self.assertIs(document["inference_verified"], False)
+                if route == "/api/cpu-probe":
+                    self.assertIs(document["inference_benchmark"], False)
+        finally:
+            server.shutdown()
+            server.server_close()
+            worker.join(timeout=5)
 
 
 if __name__ == "__main__":
