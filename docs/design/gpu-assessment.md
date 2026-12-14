@@ -8,7 +8,7 @@ Add a bounded, read-only inventory of graphics adapters and source-qualified mem
 
 ## Current state
 
-`hardware::Snapshot` reports OS, architecture, logical processors, physical memory and a bounded GPU inventory. The benchmark captures that inventory before launch. An opt-in GPU-layer count and adapter inventory still do not confirm adapter selection, offload, runtime GPU allocation, model fit or runtime compatibility.
+`hardware::Snapshot` reports OS, architecture, logical processors, physical memory and a resource-aware GPU inventory. The benchmark captures that inventory before launch. An opt-in GPU-layer count and adapter inventory still do not confirm adapter selection, offload, runtime GPU allocation, model fit or runtime compatibility.
 
 ## Selected approach
 
@@ -45,7 +45,7 @@ The kernel documents AMDGPU's VRAM and GTT counters as driver sysfs observations
 
 ## Bounds and security
 
-- Enumerate at most 16 adapters and read at most 256 bytes per sysfs attribute. If the inventory exceeds a cap or a source fails partway through, return `partial` with the facts collected so far.
+- Enumerate OS-reported adapters until the OS reports completion or available allocation capacity is exhausted, without a fixed adapter count. Linux filters non-card entries before allocation. Read at most 256 bytes per sysfs attribute. On allocation failure or a source error, return `partial` with the facts collected so far.
 - Resolve Linux adapter links only to their expected `/sys/devices` targets; reject unexpected targets and return unknown rather than traversing outside that subtree.
 - Perform no network requests, downloads, privilege elevation, device configuration, or system-setting changes.
 - Treat every driver string and numeric field as untrusted; parse checked unsigned byte counts, reject overflow and inconsistent values, and emit fixed diagnostics.
