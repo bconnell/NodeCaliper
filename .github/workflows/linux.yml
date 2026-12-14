@@ -14,6 +14,10 @@ on:
       - docs/INSTALLATION.md
       - docs/MODEL_FORMATS.md
       - .github/workflows/linux.yml
+      - docs/GUI.md
+      - gui/**
+      - scripts/gui.py
+      - scripts/launch-gui.ps1
       - scripts/check.ps1
       - scripts/demo.ps1
       - scripts/demo.sh
@@ -54,6 +58,8 @@ jobs:
           persist-credentials: false
       - name: Install pinned Rust toolchain
         run: rustup toolchain install 1.96.0 --profile minimal --component clippy --component rustfmt
+      - name: Validate GUI JavaScript syntax
+        run: node --check gui/app.js
       - name: Run repository Linux gate and package install check
         run: sh scripts/check.sh
 
@@ -74,6 +80,9 @@ jobs:
       - name: Install pinned Rust toolchain
         shell: powershell
         run: rustup toolchain install 1.96.0 --profile minimal --component clippy --component rustfmt
+      - name: Validate GUI JavaScript syntax
+        shell: powershell
+        run: node --check gui/app.js
       - name: Run repository Windows gate and package install check
         shell: powershell
         run: .\scripts\check.ps1
