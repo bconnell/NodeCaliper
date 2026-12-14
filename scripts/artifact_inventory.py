@@ -41,9 +41,13 @@ def inventory_directory(path):
         result["unreadable_entries"] += 1
         return result
 
-    if is_link_or_reparse(root_info) or not stat.S_ISDIR(root_info.st_mode):
+    if is_link_or_reparse(root_info):
         result["status"] = "partial"
         result["skipped_links_or_reparse_points"] += 1
+        return result
+    if not stat.S_ISDIR(root_info.st_mode):
+        result["status"] = "partial"
+        result["unreadable_entries"] += 1
         return result
 
     result["status"] = "complete"
