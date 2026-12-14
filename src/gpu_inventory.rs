@@ -505,6 +505,40 @@ mod linux {
             assert!(!is_card_entry(&OsString::from("card0-HDMI-A-1")));
             assert!(!is_card_entry(&OsString::from("renderD128")));
         }
+
+        #[cfg(target_os = "linux")]
+        #[test]
+        fn scans_all_reported_adapters_beyond_old_directory_and_adapter_caps() {
+            use std::os::unix::fs::symlink;
+
+            let directory = TestDirectory::new();
+            let class_drm = directory.0.join("class-drm");
+            let devices = directory.0.join("devices");
+            fs::create_dir_all(&class_drm).unwrap();
+            fs::create_dir_all(&devices).unwrap();
+
+            // Non-adapter DRM entries must not consume an arbitrary scan budget.
+            for index in 0..80 {
+                fs::create_dir(class_drm.join(format!("renderD{index}"))).unwrap();
+            }
+            for index in 0..20 {
+                let device = devices.join(format!("gpu-{index}"));
+                fs::create_dir(&device).unwrap();
+                write(&device, "vendor", "0x1002\n");
+                write(&device, "device", "0x1681\n");
+
+                let card = class_drm.join(format!("card{index}"));
+                fs::create_dir(&card).unwrap();
+                symlink(&device, card.join("device")).unwrap();
+            }
+
+            let inventory = collect_from_roots(&class_drm, &devices);
+            assert_eq!(inventory.status, InventoryStatus::Complete);
+            assert_eq!(inventory.adapters.len(), 20);
+            assert!(inventory.adapters.iter().all(|adapter| {
+                adapter.vendor_id == Some(0x1002) && adapter.device_id == Some(0x1681)
+            }));
+        }
     }
 }
 
