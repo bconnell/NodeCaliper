@@ -25,6 +25,16 @@ Use the actual location of your NodeCaliper executable if it differs. This scrip
 
 A passing receipt demonstrates the CLI contract, **not** model compatibility, inference performance, calibration or verified GPU fit. It does not provide a privacy guarantee for any separately selected external runtime.
 
+### Automated Linux demonstration
+
+On Linux x86_64, after the executable is built or installed, the same verification and privacy-safe receipt can be produced without privileged setup:
+
+```sh
+sh scripts/demo.sh ./target/check/release/nodecaliper
+```
+
+Provide an explicit path to an existing executable. This script uses Python 3 to validate JSON and prints a receipt with the same fields as the Windows version; it does not build, install, download, run inference, or write reports. The Linux release gate invokes it automatically. Neither receipt is a real inference measurement.
+
 The commands run locally and print JSON results:
 
 - `inspect` reports a point-in-time hardware snapshot. Review the output before sharing it because hardware and adapter details can identify the machine.
