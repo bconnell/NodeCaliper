@@ -1,5 +1,7 @@
 # Quick CLI demonstration
 
+For the working local browser dashboard with live hardware, estimate and CPU probe controls, see [NodeCaliper GUI](GUI.md). The browser GUI is connected to the actual CLI and remains local to the machine.
+
 This walkthrough shows NodeCaliper's current local capabilities without opening a model or starting an inference runtime. Use an already built or installed NodeCaliper executable. The repository does not currently publish prebuilt downloads or signed installers; see the [installation guide](INSTALLATION.md).
 
 The four-command Windows smoke was rerun on 2026-11-08 against the existing local release executable. See the [exact validation evidence](VALIDATION.md#current-main-windows-quick-cli-demo-2026-11-08) for its hash, assertions, and limits.

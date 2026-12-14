@@ -39,6 +39,14 @@ The example estimate uses a supplied byte count; it does not inspect a model or 
 
 The complete platform check also builds a validation-only native archive, verifies its license files and hashes, extracts it, and launches the packaged executable. Local gate archives remain under the ignored `target/check/native-packages/` directory. GitHub Actions does not upload or retain them as workflow artifacts. See [installation and package details](docs/INSTALLATION.md).
 
+## Local graphical interface
+
+NodeCaliper now includes a **functional local browser GUI** backed directly by its native CLI. From Windows PowerShell 5.1 in the repository root, launch it with:
+
+    .\scripts\launch-gui.ps1
+
+The launcher uses an existing release binary where possible. If a build is required, it applies the memory, commit and disk preflight before compiling serially. The GUI opens a private loopback browser session for actual hardware inspection, model-size memory assessment and CPU diagnostics. It requires Python 3.8+ but no cloud account, telemetry, bundled model or inference runtime. See [GUI usage, security, and test scope](docs/GUI.md). A native validation package includes the same GUI files and launch script. **The GUI does not perform or claim real model inference.**
+
 For a short, reproducible walkthrough of hardware inspection, a size estimate, and a bounded CPU probe, see the [quick CLI demo](docs/DEMO.md). It also includes a privacy-safe Windows PowerShell 5.1 demonstration that runs against an existing executable, validates the JSON claims, and emits a short receipt without printing identifying hardware details. The Windows release gate runs the same demonstration automatically. A corresponding Linux shell demonstration is also exercised by the Linux release gate. Neither establishes real inference.
 
 ## Platform validation status

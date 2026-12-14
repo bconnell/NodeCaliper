@@ -17,6 +17,9 @@ on:
       - scripts/check.ps1
       - scripts/demo.ps1
       - scripts/demo.sh
+      - scripts/gui.py
+      - scripts/launch-gui.ps1
+      - gui/**
       - scripts/artifact_inventory.py
       - tests/test_artifact_inventory.py
       - scripts/check-package.ps1
