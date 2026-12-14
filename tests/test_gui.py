@@ -5,6 +5,8 @@ import importlib.util
 import json
 import os
 import socket
+import struct
+import tempfile
 from pathlib import Path
 import subprocess
 import threading
@@ -30,6 +32,10 @@ class ValidationTests(unittest.TestCase):
                           "--reserve-mib", "1024", "--json"])
         with self.assertRaises(ValueError):
             gui.command_arguments("benchmark", {})
+        model = str(ROOT / "synthetic.gguf")
+        for action in ("model-header", "model-summary", "model-validate"):
+            self.assertEqual(gui.command_arguments(action, {"path": model}),
+                             [action, "--file", model, "--json"])
 
     def test_rejects_injections_invalid_numbers_and_unknown_options(self):
         for data in ({"model_bytes": 0, "overhead_mib": 0, "reserve_mib": 0},
@@ -44,6 +50,14 @@ class ValidationTests(unittest.TestCase):
                      {"iterations": "3"}, {"iterations": False}, {"iterations": 10, "runtime": "x"}):
             with self.assertRaises(ValueError):
                 gui.command_arguments("cpu-probe", data)
+        for action in ("model-header", "model-summary", "model-validate"):
+            for data in ({}, {"path": ""}, {"path": "./relative.gguf"},
+                         {"path": 5}, {"path": True},
+                         {"path": str(ROOT / "model.gguf") + "\n"},
+                         {"path": str(ROOT / "model.gguf"), "exec": "run"},
+                         {"path": str(ROOT / "model.gguf") * 300}):
+                with self.assertRaises(ValueError):
+                    gui.command_arguments(action, data)
 
     def test_child_errors_never_expose_paths(self):
         failed = subprocess.CompletedProcess([], 2, b"", b"C:\\private\\credentials")
@@ -198,7 +212,20 @@ class HttpTests(unittest.TestCase):
         with patch.object(gui.subprocess, "run") as runner:
             status, _, _ = self.request("/api/evaluate", {"model_bytes": -1})
             self.assertEqual(status, 400)
+            status, _, _ = self.request("/api/model-validate", {"path": "../bad.gguf"})
+            self.assertEqual(status, 400)
             runner.assert_not_called()
+
+    def test_model_file_api_reaches_allowlisted_command(self):
+        report = {"schema_version": 1, "kind": "model_metadata_summary",
+                  "architecture": "llama", "metadata_scan_complete": True,
+                  "contents_validated": False}
+        model = str(ROOT / "example.gguf")
+        with patch.object(gui, "run_command", return_value=report) as runner:
+            status, data, _ = self.request("/api/model-summary", {"path": model})
+            self.assertEqual(status, 200)
+            self.assertEqual(json.loads(data), report)
+            runner.assert_called_once_with(self.server.binary, "model-summary", {"path": model})
 
 
 class NativeCliTests(unittest.TestCase):
