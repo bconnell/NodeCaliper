@@ -123,6 +123,18 @@ The result is one small JSON object containing file counts, directory counts and
 
 The accounting intentionally ignores source code, Git history, and directories outside `target/` and `out/`. It does not measure actual filesystem allocation or free disk capacity. A partial result is not a zero-byte result. This tool is not a deletion authorization; retain active builds, unique evidence, and unpublished work. Large footprint alone does not justify cleanup.
 
+## Run the included local browser interface
+
+Validated local native packages include a functional HTML/CSS/JavaScript GUI and a standard-library Python bridge in scripts/gui.py. On Windows PowerShell, from the extracted package root, launch the existing binary with:
+
+    .\scripts\launch-gui.ps1
+
+On Linux, from that root:
+
+    python3 -B scripts/gui.py
+
+Only the local hardware inspection, estimated memory budget and bounded integer CPU diagnostic are available from this GUI. It does not provide verified real inference or automated model installation. See [GUI details](GUI.md).
+
 ## Current distribution boundary
 
 These archives are validation outputs, not a release channel. Their existence does not clear third-party license compatibility, establish a legal review, provide a signature or attest reproducible compiler output. The release-acceptance document records unresolved license and platform questions. Do not treat a local or hosted gate archive as an approved public release.
