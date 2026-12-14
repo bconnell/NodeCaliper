@@ -121,6 +121,8 @@ try {
     if ($LASTEXITCODE -ne 0) { throw 'Cargo identification failed.' }
     & $pythonCommand.Source @pythonPrefix -B (Join-Path $repoRoot 'tests\test_package_binary.py')
     if ($LASTEXITCODE -ne 0) { throw 'Native package archive regression tests failed.' }
+    & $pythonCommand.Source @pythonPrefix -B (Join-Path $repoRoot 'tests\test_artifact_inventory.py')
+    if ($LASTEXITCODE -ne 0) { throw 'Read-only artifact inventory regression tests failed.' }
 
 & cargo fmt --all -- --check
 if ($LASTEXITCODE -ne 0) { throw 'cargo fmt failed.' }
