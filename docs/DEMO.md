@@ -13,6 +13,18 @@ nodecaliper evaluate --model-bytes 4294967296 --json
 nodecaliper cpu-probe --iterations 10000 --json
 ```
 
+### Automated PowerShell demonstration
+
+On Windows PowerShell 5.1 or later, after building or installing NodeCaliper, run the checked-in demonstration from the repository root with an explicit executable path:
+
+```powershell
+.\scripts\demo.ps1 -ExecutablePath '.\target\check\release\nodecaliper.exe'
+```
+
+Use the actual location of your NodeCaliper executable if it differs. This script does **not** build, download, install, run a model, modify files or require privileged configuration. It performs hardware inspection, a synthetic 4 GiB budget estimate and a bounded 10,000-iteration integer CPU probe, validates their JSON claims and prints a single small JSON receipt. The receipt intentionally excludes individual adapter names, model paths, machine identifiers and raw hardware readings. The full Windows release gate invokes this exact script automatically, so reviewers do not need to perform a separate manual test to establish that the demo path works on the validated CI candidate.
+
+A passing receipt demonstrates the CLI contract, **not** model compatibility, inference performance, calibration or verified GPU fit. It does not provide a privacy guarantee for any separately selected external runtime.
+
 The commands run locally and print JSON results:
 
 - `inspect` reports a point-in-time hardware snapshot. Review the output before sharing it because hardware and adapter details can identify the machine.
