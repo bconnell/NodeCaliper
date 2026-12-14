@@ -16,6 +16,7 @@ on:
       - .github/workflows/linux.yml
       - scripts/check.ps1
       - scripts/demo.ps1
+      - scripts/demo.sh
       - scripts/check-package.ps1
       - scripts/check.sh
       - scripts/check-package.sh
