@@ -8,7 +8,7 @@ No telemetry, inference, external listener or account is involved.
 from __future__ import annotations
 
 import argparse
-from http.server import BaseHTTPRequestHandler, HTTPServer
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
 import os
 from pathlib import Path
@@ -16,6 +16,7 @@ import secrets
 import stat
 import subprocess
 import sys
+import threading
 import webbrowser
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -110,18 +111,22 @@ def run_command(binary: Path, action: str, data: object) -> dict:
     return value
 
 
-class LocalServer(HTTPServer):
+class LocalServer(ThreadingHTTPServer):
     allow_reuse_address = False
+    daemon_threads = True
 
     def __init__(self, binary: Path):
         self.binary = binary
         self.token = secrets.token_urlsafe(32)
+        self.execution_lock = threading.Lock()
         super().__init__(("127.0.0.1", 0), RequestHandler)
         self.origin = "http://127.0.0.1:{}".format(self.server_port)
 
 
 class RequestHandler(BaseHTTPRequestHandler):
-    protocol_version = "HTTP/1.1"
+    # Always close response connections. A browser may otherwise hold an idle
+    # HTTP/1.1 socket and starve a single-owner request loop.
+    protocol_version = "HTTP/1.0"
 
     def log_message(self, *args: object) -> None:
         pass
@@ -130,6 +135,7 @@ class RequestHandler(BaseHTTPRequestHandler):
         self.send_response(status)
         self.send_header("Content-Type", type_name)
         self.send_header("Content-Length", str(length))
+        self.send_header("Connection", "close")
         self.send_header("Cache-Control", "no-store")
         self.send_header("X-Content-Type-Options", "nosniff")
         self.send_header("X-Frame-Options", "DENY")
@@ -190,7 +196,7 @@ class RequestHandler(BaseHTTPRequestHandler):
             self._json(400, {"error": "Streaming requests are not supported"})
             return
         length = self.headers.get("Content-Length")
-        if length is None or not length.isascii() or not length.isdigit():
+        if length is None or len(length) > 8 or not length.isascii() or not length.isdigit():
             self._json(411, {"error": "Request length required"})
             return
         body_length = int(length)
@@ -204,13 +210,21 @@ class RequestHandler(BaseHTTPRequestHandler):
             return
         try:
             data = json.loads(self.rfile.read(body_length))
-            result = run_command(self.server.binary, action, data)
+            # Validate all arguments before acquiring the one-child execution slot.
+            command_arguments(action, data)
         except (ValueError, UnicodeDecodeError) as exc:
             self._json(400, {"error": str(exc)[:160]})
             return
+        if not self.server.execution_lock.acquire(blocking=False):
+            self._json(429, {"error": "Another local measurement is in progress. Try again."})
+            return
+        try:
+            result = run_command(self.server.binary, action, data)
         except RuntimeError as exc:
             self._json(502, {"error": str(exc)[:160]})
             return
+        finally:
+            self.server.execution_lock.release()
         self._json(200, result)
 
 

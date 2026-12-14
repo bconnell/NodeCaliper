@@ -13,14 +13,24 @@ function toast(message) {
   toast.timer = setTimeout(() => node.classList.remove('visible'), 4500);
 }
 async function request(action, data) {
-  const result = await fetch('/api/' + action, {
-    method: 'POST',
-    headers: {'Content-Type': 'application/json', 'X-NodeCaliper-Token': token},
-    cache: 'no-store', body: JSON.stringify(data)
-  });
-  const payload = await result.json();
-  if (!result.ok) throw new Error(payload.error || 'Local request failed');
-  return payload;
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 30000);
+  try {
+    const result = await fetch('/api/' + action, {
+      method: 'POST',
+      headers: {'Content-Type': 'application/json', 'X-NodeCaliper-Token': token},
+      cache: 'no-store', body: JSON.stringify(data), signal: controller.signal
+    });
+    const payload = await result.json();
+    if (!result.ok) throw new Error(payload.error || 'Local request failed (' + result.status + ')');
+    if (!payload || payload.schema_version !== 1) throw new Error('Unexpected local engine response');
+    return payload;
+  } catch (error) {
+    if (error.name === 'AbortError') throw new Error('The local engine did not respond. Retry this action.');
+    throw error;
+  } finally {
+    clearTimeout(timer);
+  }
 }
 function busy(button, running, active, idle) {
   button.disabled = running;
@@ -72,9 +82,12 @@ async function refresh() {
     deviceList(gpu);
     put('connection', 'ENGINE CONNECTED'); byId('connection').className = 'chip chip-connected';
     put('updated', 'Refreshed at ' + new Date().toLocaleTimeString());
+    return true;
   } catch (error) {
     put('connection', 'ENGINE ERROR'); byId('connection').className = 'chip chip-error';
+    put('updated', 'Hardware reading failed: ' + error.message);
     toast(error.message);
+    return false;
   } finally {
     busy(button, false, 'Reading hardware…', '↻   Refresh hardware');
   }
@@ -103,8 +116,15 @@ async function estimate(event) {
     const result = await request('evaluate', {model_bytes: modelBytes, overhead_mib: overhead, reserve_mib: reserve});
     const available = result.available_bytes;
     const required = result.required_bytes;
-    const unknown = typeof available !== 'number';
-    const feasible = !unknown && typeof required === 'number' && required <= available;
+    if (result.inference_verified !== false ||
+        !['within_estimated_budget', 'exceeds_estimated_budget', 'unverified'].includes(result.status)) {
+      throw new Error('The memory estimator returned an inconsistent result');
+    }
+    const unknown = result.status === 'unverified';
+    const feasible = result.status === 'within_estimated_budget';
+    if (!unknown && (typeof available !== 'number' || typeof required !== 'number')) {
+      throw new Error('The memory estimator did not supply the expected measurements');
+    }
     put('estimate-tag', unknown ? 'INSUFFICIENT DATA' : feasible ? 'WITHIN ESTIMATE' : 'OVER BUDGET');
     byId('estimate-tag').className = 'pill ' + (unknown ? 'unknown' : feasible ? 'positive' : 'negative');
     put('estimate-status', unknown ? 'Available RAM is unknown' : feasible ? 'Estimated budget available' : 'Estimated memory exceeds budget');
@@ -119,8 +139,13 @@ async function estimate(event) {
       ? Math.min(100, Math.round(required / available * 100)) : 0;
     byId('memory-bar').style.width = share + '%';
     byId('memory-bar').className = 'meter-fill ' + (!unknown && !feasible ? 'over' : '');
-  } catch (error) { toast(error.message); }
-  finally { busy(button, false, 'Assessing…', 'Run assessment →'); }
+  } catch (error) {
+    put('estimate-tag', 'ERROR');
+    byId('estimate-tag').className = 'pill negative';
+    put('estimate-status', 'Assessment failed');
+    put('estimate-description', error.message);
+    toast(error.message);
+  } finally { busy(button, false, 'Assessing…', 'Run assessment →'); }
 }
 async function probe(event) {
   event.preventDefault();
@@ -133,13 +158,21 @@ async function probe(event) {
   busy(button, true, 'Running…', 'Run CPU probe →');
   try {
     const data = await request('cpu-probe', {iterations: iterations});
+    if (data.inference_benchmark !== false || data.iterations !== iterations ||
+        typeof data.elapsed_nanoseconds !== 'number' || data.elapsed_nanoseconds < 0) {
+      throw new Error('The CPU diagnostic returned inconsistent measurements');
+    }
     put('probe-time', typeof data.elapsed_nanoseconds === 'number'
       ? (data.elapsed_nanoseconds / 1e6).toFixed(3) + ' ms' : 'Unavailable');
     put('probe-iterations', num(data.iterations));
     put('probe-checksum', String(data.checksum == null ? 'Unavailable' : data.checksum));
     toast('CPU diagnostic completed. Not an inference benchmark.');
-  } catch (error) { toast(error.message); }
-  finally { busy(button, false, 'Running…', 'Run CPU probe →'); }
+  } catch (error) {
+    put('probe-time', 'Error');
+    put('probe-iterations', '—');
+    put('probe-checksum', '—');
+    toast(error.message);
+  } finally { busy(button, false, 'Running…', 'Run CPU probe →'); }
 }
 byId('refresh').addEventListener('click', refresh);
 byId('estimate-form').addEventListener('submit', estimate);
@@ -149,6 +182,10 @@ for (const item of document.querySelectorAll('.nav-item')) {
     const old = document.querySelector('.nav-item.active');
     if (old) old.classList.remove('active');
     item.classList.add('active');
+    const crumb = document.querySelector('.breadcrumb strong');
+    if (crumb) crumb.textContent = item.textContent.trim();
   });
 }
-refresh().then(() => byId('estimate-form').requestSubmit());
+refresh().then(success => {
+  if (success) byId('estimate-form').requestSubmit();
+});

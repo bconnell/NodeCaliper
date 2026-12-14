@@ -4,6 +4,7 @@ from __future__ import annotations
 import importlib.util
 import json
 import os
+import socket
 from pathlib import Path
 import subprocess
 import threading
@@ -124,6 +125,61 @@ class HttpTests(unittest.TestCase):
         status, _, _ = self.request("/api/cpu-probe")
         self.assertEqual(status, 404)
 
+    def test_persistent_connection_cannot_starve_next_browser_asset(self):
+        # Reproduces the production failure: an idle HTTP/1.1 connection
+        # previously blocked every other request to the single-thread server.
+        with socket.create_connection(("127.0.0.1", self.server.server_port), timeout=3) as first:
+            first.settimeout(3)
+            first.sendall((
+                "GET / HTTP/1.1\r\n"
+                "Host: 127.0.0.1:{}\r\n"
+                "Connection: keep-alive\r\n\r\n"
+            ).format(self.server.server_port).encode("ascii"))
+            first_reply = first.recv(512)
+            self.assertIn(b"200 OK", first_reply)
+            self.assertIn(b"Connection: close", first_reply)
+            status, script, _ = self.request("/app.js")
+            self.assertEqual(status, 200)
+            self.assertIn(b"inspect", script)
+
+    def test_long_measurement_does_not_block_other_browser_resources(self):
+        started = threading.Event()
+        release = threading.Event()
+        pending = []
+        report = {
+            "schema_version": 1, "kind": "cpu_integer_probe",
+            "iterations": 1, "elapsed_nanoseconds": 1000,
+            "checksum": 10, "inference_benchmark": False,
+        }
+
+        def slow_command(binary, action, data):
+            started.set()
+            if not release.wait(3):
+                raise RuntimeError("Synthetic timing fixture stalled")
+            return report
+
+        def run_post():
+            try:
+                pending.append(self.request("/api/cpu-probe", {"iterations": 1})[0])
+            except Exception as error:
+                pending.append(error)
+
+        with patch.object(gui, "run_command", side_effect=slow_command):
+            worker = threading.Thread(target=run_post, daemon=True)
+            worker.start()
+            try:
+                self.assertTrue(started.wait(2))
+                status, body, _ = self.request("/app.css")
+                self.assertEqual(status, 200)
+                self.assertGreater(len(body), 1000)
+                # Only one owned child measurement may execute at once.
+                status, _, _ = self.request("/api/inspect", {})
+                self.assertEqual(status, 429)
+            finally:
+                release.set()
+                worker.join(timeout=4)
+        self.assertEqual(pending, [200])
+
     def test_inspect_returns_live_backend_result(self):
         report = {
             "schema_version": 1, "kind": "hardware_snapshot", "os": "windows",
@@ -158,6 +214,45 @@ class NativeCliTests(unittest.TestCase):
         self.assertIs(estimate["inference_verified"], False)
         probe = gui.run_command(path, "cpu-probe", {"iterations": 10000})
         self.assertIs(probe["inference_benchmark"], False)
+
+    def test_real_http_gui_routes_execute_native_cli(self):
+        binary = os.environ.get("NODECALIPER_GUI_BINARY")
+        if not binary:
+            self.skipTest("Native release gate supplies binary path")
+        path = gui.resolve_binary(binary)
+        server = gui.LocalServer(path)
+        worker = threading.Thread(target=server.serve_forever,
+                                  kwargs={"poll_interval": 0.05}, daemon=True)
+        worker.start()
+        try:
+            for route, data, expected in (
+                ("/api/inspect", {}, "hardware_snapshot"),
+                ("/api/evaluate", {"model_bytes": 4294967296,
+                                   "overhead_mib": 512, "reserve_mib": 1024},
+                 "memory_budget_estimate"),
+                ("/api/cpu-probe", {"iterations": 10000}, "cpu_integer_probe"),
+            ):
+                payload = json.dumps(data).encode("utf-8")
+                request = Request(server.origin + route, method="POST", data=payload,
+                                  headers={
+                                      "Host": "127.0.0.1:{}".format(server.server_port),
+                                      "Origin": server.origin,
+                                      "X-NodeCaliper-Token": server.token,
+                                      "Content-Type": "application/json",
+                                  })
+                with urlopen(request, timeout=10) as response:
+                    self.assertEqual(response.status, 200)
+                    document = json.loads(response.read())
+                self.assertEqual(document["schema_version"], 1)
+                self.assertEqual(document["kind"], expected)
+                if route == "/api/evaluate":
+                    self.assertIs(document["inference_verified"], False)
+                if route == "/api/cpu-probe":
+                    self.assertIs(document["inference_benchmark"], False)
+        finally:
+            server.shutdown()
+            server.server_close()
+            worker.join(timeout=5)
 
 
 if __name__ == "__main__":
