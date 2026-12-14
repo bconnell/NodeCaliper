@@ -120,6 +120,11 @@ printf '%s\n' "$probe_output" | grep -F '"inference_benchmark":false' >/dev/null
 printf '%s\n' "$inspect_output" "$evaluate_output" "$probe_output" |
   python3 -c 'import json, sys; records=[json.loads(line) for line in sys.stdin]; assert [x["kind"] for x in records] == ["hardware_snapshot", "memory_budget_estimate", "cpu_integer_probe"]; gpu=records[0].get("gpu_inventory"); assert isinstance(gpu, dict) and gpu.get("status") in {"complete", "partial", "unavailable"} and isinstance(gpu.get("source"), str) and isinstance(gpu.get("adapters"), list) and len(gpu["adapters"]) <= 16; claims=records[0].get("claims", {}); assert claims.get("model_gpu_fit_verified") is False and claims.get("runtime_gpu_allocation_measured") is False'
 
+# Exercise the same privacy-safe demonstration that reviewers can run.
+demo_receipt=$(sh scripts/demo.sh "./$bin")
+printf '%s\n' "$demo_receipt" | python3 -c 'import json, sys; receipt=json.load(sys.stdin); assert receipt.get("kind") == "nodecaliper_demo_receipt" and receipt.get("status") == "passed" and receipt.get("real_inference_measured") is False and receipt.get("identifying_hardware_details_included") is False'
+echo 'Privacy-safe Linux reviewer demonstration passed.'
+
 if "$bin" model-header --file Cargo.toml --json >/dev/null 2>&1; then
   echo "Expected unsupported model header rejection." >&2
   exit 1
