@@ -198,6 +198,18 @@ if ($demoReceipt.kind -ne 'nodecaliper_demo_receipt' -or
 }
 Write-Output 'Privacy-safe PowerShell reviewer demonstration passed.'
 
+# Prove the browser GUI API on the exact native release executable without opening a window.
+$oldGuiBinary = $env:NODECALIPER_GUI_BINARY
+try {
+    $env:NODECALIPER_GUI_BINARY = $exe
+    & $pythonCommand.Source @pythonPrefix -B (Join-Path $repoRoot 'tests\test_gui.py')
+    if ($LASTEXITCODE -ne 0) { throw 'NodeCaliper GUI regression and live CLI checks failed.' }
+} finally {
+    if ($null -eq $oldGuiBinary) { Remove-Item Env:NODECALIPER_GUI_BINARY -ErrorAction SilentlyContinue }
+    else { $env:NODECALIPER_GUI_BINARY = $oldGuiBinary }
+}
+Write-Output 'Local browser GUI tests and real CLI smoke passed.'
+
 # Validate the actual release executable using a test-owned GGUF structure fixture.
 # Never create files outside Cargo's existing target directory.
 $fixturePath = Join-Path $targetDirectory (
