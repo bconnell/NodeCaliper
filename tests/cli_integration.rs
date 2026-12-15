@@ -70,6 +70,9 @@ fn probe_is_actual_executable_work_and_not_inference() {
     let stdout = String::from_utf8(result.stdout).unwrap();
     assert!(stdout.contains(r#""iterations":1000"#));
     assert!(stdout.contains(r#""inference_benchmark":false"#));
+    let probe: serde_json::Value = serde_json::from_str(&stdout).unwrap();
+    let checksum = probe["checksum"].as_u64().unwrap();
+    assert_eq!(probe["checksum_hex"].as_str(), Some(format!("{checksum:016x}").as_str()));
 }
 
 #[test]
