@@ -409,6 +409,19 @@ mod tests {
     }
 
     #[test]
+    fn cpu_probe_checksum_is_lossless_for_javascript_consumers() {
+        let probe = Probe {
+            iterations: 10,
+            elapsed_nanos: 1000,
+            checksum: u64::MAX,
+        };
+        let value: Value = serde_json::from_str(&cpu_probe_json(&probe)).unwrap();
+        assert_eq!(value["checksum"].as_u64(), Some(u64::MAX));
+        assert_eq!(value["checksum_hex"].as_str(), Some("ffffffffffffffff"));
+        assert_eq!(value["inference_benchmark"].as_bool(), Some(false));
+    }
+
+    #[test]
     fn fixed_schema_preserves_null_for_missing_data() {
         let snapshot = Snapshot {
             os: "linux",
