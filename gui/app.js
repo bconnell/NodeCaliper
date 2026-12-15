@@ -317,7 +317,6 @@ window.addEventListener('resize', scheduleNavigationSync);
 window.addEventListener('hashchange', () => {
   const active = navLinks.find(link => link.getAttribute('href') === location.hash);
   if (active) setActiveNavigation(active);
-  scheduleNavigationSync();
 });
 scheduleNavigationSync();
 refresh().then(success => {
