@@ -228,8 +228,8 @@ pub fn model_validation(value: &crate::model_validate::ValidationReport, json: b
 
 pub fn cpu_probe_json(value: &Probe) -> String {
     format!(
-        r#"{{"schema_version":1,"kind":"cpu_integer_probe","iterations":{},"elapsed_nanoseconds":{},"checksum":{},"inference_benchmark":false}}"#,
-        value.iterations, value.elapsed_nanos, value.checksum
+        r#"{{"schema_version":1,"kind":"cpu_integer_probe","iterations":{},"elapsed_nanoseconds":{},"checksum":{},"checksum_hex":"{:016x}","inference_benchmark":false}}"#,
+        value.iterations, value.elapsed_nanos, value.checksum, value.checksum
     )
 }
 
@@ -406,6 +406,19 @@ mod tests {
             process_peak_working_set_bytes: None,
             working_set_source: "unavailable",
         }
+    }
+
+    #[test]
+    fn cpu_probe_checksum_is_lossless_for_javascript_consumers() {
+        let probe = Probe {
+            iterations: 10,
+            elapsed_nanos: 1000,
+            checksum: u64::MAX,
+        };
+        let value: Value = serde_json::from_str(&cpu_probe_json(&probe)).unwrap();
+        assert_eq!(value["checksum"].as_u64(), Some(u64::MAX));
+        assert_eq!(value["checksum_hex"].as_str(), Some("ffffffffffffffff"));
+        assert_eq!(value["inference_benchmark"].as_bool(), Some(false));
     }
 
     #[test]

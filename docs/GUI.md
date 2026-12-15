@@ -34,7 +34,7 @@ The GUI exposes six existing, real NodeCaliper CLI operations:
 
 - Hardware inspection. It displays OS-reported processors, physical memory and GPU adapter observations.
 - Model size assessment. It compares entered model bytes, overhead and reserved headroom against observed available physical RAM. It remains an estimate.
-- CPU diagnostic. It invokes a bounded integer probe and displays elapsed execution time and checksum. It is not an inference benchmark.
+- CPU diagnostic. It invokes a bounded integer probe and displays actual elapsed execution time and an exact hexadecimal checksum. No illustrative chart is shown as measured performance. The hexadecimal checksum is an additional lossless field, preserving all 64 bits for browser clients; existing JSON consumers can continue using the numeric field. It is not an inference benchmark.
 - GGUF header read. With an explicit, absolute local file path, it reads the supported GGUF version and declared counts.
 - GGUF metadata summary. It reports whitelisted model architecture/file-type metadata and whether the bounded scan completed.
 - GGUF structural validation. It checks bounded metadata/tensor-table structure and clearly separates structural success from payload integrity and runtime compatibility.

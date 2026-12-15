@@ -156,21 +156,38 @@ async function probe(event) {
     if (!Number.isInteger(iterations)) throw new Error('Iterations must be a whole number');
   } catch (error) { toast(error.message); return; }
   busy(button, true, 'Running…', 'Run CPU probe →');
+  put('probe-visual-value', 'Measuring…');
+  put('probe-visual-detail', 'Waiting for the selected native CPU diagnostic to finish.');
+  put('probe-time', '—');
+  put('probe-iterations', '—');
+  put('probe-checksum', '—');
   try {
     const data = await request('cpu-probe', {iterations: iterations});
     if (data.inference_benchmark !== false || data.iterations !== iterations ||
-        typeof data.elapsed_nanoseconds !== 'number' || data.elapsed_nanoseconds < 0) {
+        !Number.isSafeInteger(data.elapsed_nanoseconds) || data.elapsed_nanoseconds < 0) {
       throw new Error('The CPU diagnostic returned inconsistent measurements');
     }
+    // Raw JSON u64 checksums can lose bits in JavaScript's Number type.
+    // A hex string preserves every bit without unsafe numeric conversion.
+    const exactChecksum = typeof data.checksum_hex === 'string' &&
+      /^[0-9a-f]{16}$/.test(data.checksum_hex) ? data.checksum_hex : null;
     put('probe-time', typeof data.elapsed_nanoseconds === 'number'
       ? (data.elapsed_nanoseconds / 1e6).toFixed(3) + ' ms' : 'Unavailable');
     put('probe-iterations', num(data.iterations));
-    put('probe-checksum', String(data.checksum == null ? 'Unavailable' : data.checksum));
-    toast('CPU diagnostic completed. Not an inference benchmark.');
+    put('probe-checksum', exactChecksum ? '0x' + exactChecksum : 'Exact value unavailable');
+    put('probe-visual-value', (data.elapsed_nanoseconds / 1e6).toFixed(3) + ' ms');
+    put('probe-visual-detail', num(iterations) + ' integer iterations · actual local execution time · not AI inference');
+    if (!exactChecksum) {
+      toast('CPU measurement completed. Exact checksum requires a current NodeCaliper executable.');
+    } else {
+      toast('CPU diagnostic completed. Not an inference benchmark.');
+    }
   } catch (error) {
     put('probe-time', 'Error');
     put('probe-iterations', '—');
     put('probe-checksum', '—');
+    put('probe-visual-value', 'Measurement failed');
+    put('probe-visual-detail', error.message);
     toast(error.message);
   } finally { busy(button, false, 'Running…', 'Run CPU probe →'); }
 }
