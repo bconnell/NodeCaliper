@@ -28,6 +28,10 @@ From the root of an extracted NodeCaliper native package, run:
 
 The packaged executable is automatically discovered beside the scripts directory. No dependencies outside Python 3.8+ and the existing NodeCaliper binary are required.
 
+## Sidebar navigation
+
+The sidebar links to sections on the same local page rather than opening separate application routes. Clicking a link scrolls to its section. The active link, breadcrumb and `aria-current="location"` follow both click navigation and ordinary page scrolling; they are not persistent user preferences. Model feasibility and CPU diagnostics share a row, so an explicitly selected section remains selected when they occupy the same scroll position.
+
 ## Live functionality
 
 The GUI exposes six existing, real NodeCaliper CLI operations:
