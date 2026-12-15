@@ -270,7 +270,11 @@ function setActiveNavigation(active) {
     else link.removeAttribute('aria-current');
   }
   const crumb = document.querySelector('.breadcrumb strong');
-  if (crumb && active) crumb.textContent = active.textContent.trim();
+  if (crumb && active) {
+    const icon = active.querySelector('.nav-symbol')?.textContent || '';
+    const label = active.textContent.trim();
+    crumb.textContent = label.startsWith(icon) ? label.slice(icon.length).trim() : label;
+  }
 }
 function syncNavigationToScroll() {
   // The sidebar stays fixed while the document scrolls. Select the most
@@ -306,7 +310,6 @@ function scheduleNavigationSync() {
 for (const link of navLinks) {
   link.addEventListener('click', () => {
     setActiveNavigation(link);
-    scheduleNavigationSync();
   });
 }
 window.addEventListener('scroll', scheduleNavigationSync, {passive: true});
