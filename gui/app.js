@@ -261,15 +261,62 @@ byId('refresh').addEventListener('click', refresh);
 byId('estimate-form').addEventListener('submit', estimate);
 byId('probe-form').addEventListener('submit', probe);
 byId('model-form').addEventListener('submit', inspectModel);
-for (const item of document.querySelectorAll('.nav-item')) {
-  item.addEventListener('click', () => {
-    const old = document.querySelector('.nav-item.active');
-    if (old) old.classList.remove('active');
-    item.classList.add('active');
-    const crumb = document.querySelector('.breadcrumb strong');
-    if (crumb) crumb.textContent = item.textContent.trim();
+const navLinks = Array.from(document.querySelectorAll('.nav-item'));
+function setActiveNavigation(active) {
+  for (const link of navLinks) {
+    const selected = link === active;
+    link.classList.toggle('active', selected);
+    if (selected) link.setAttribute('aria-current', 'location');
+    else link.removeAttribute('aria-current');
+  }
+  const crumb = document.querySelector('.breadcrumb strong');
+  if (crumb && active) crumb.textContent = active.textContent.trim();
+}
+function syncNavigationToScroll() {
+  // The sidebar stays fixed while the document scrolls. Select the most
+  // recently reached section; do not leave Overview active throughout.
+  const threshold = 115;
+  let selected = navLinks[0];
+  let selectedTop = -Infinity;
+  for (const link of navLinks) {
+    const targetId = link.getAttribute('href')?.slice(1);
+    const target = targetId ? document.getElementById(targetId) : null;
+    if (!target) continue;
+    const top = target.getBoundingClientRect().top;
+    if (top > threshold) continue;
+    if (top > selectedTop + 1) {
+      selectedTop = top;
+      selected = link;
+    } else if (Math.abs(top - selectedTop) <= 1 && link.classList.contains('active')) {
+      // Estimate and Diagnostics share a row; preserve the explicitly selected tab.
+      selected = link;
+    }
+  }
+  if (selected) setActiveNavigation(selected);
+}
+let pendingNavigationFrame = false;
+function scheduleNavigationSync() {
+  if (pendingNavigationFrame) return;
+  pendingNavigationFrame = true;
+  window.requestAnimationFrame(() => {
+    pendingNavigationFrame = false;
+    syncNavigationToScroll();
   });
 }
+for (const link of navLinks) {
+  link.addEventListener('click', () => {
+    setActiveNavigation(link);
+    scheduleNavigationSync();
+  });
+}
+window.addEventListener('scroll', scheduleNavigationSync, {passive: true});
+window.addEventListener('resize', scheduleNavigationSync);
+window.addEventListener('hashchange', () => {
+  const active = navLinks.find(link => link.getAttribute('href') === location.hash);
+  if (active) setActiveNavigation(active);
+  scheduleNavigationSync();
+});
+scheduleNavigationSync();
 refresh().then(success => {
   if (success) byId('estimate-form').requestSubmit();
 });
