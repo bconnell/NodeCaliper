@@ -58,8 +58,10 @@ jobs:
           persist-credentials: false
       - name: Install pinned Rust toolchain
         run: rustup toolchain install 1.96.0 --profile minimal --component clippy --component rustfmt
-      - name: Validate GUI JavaScript syntax
-        run: node --check gui/app.js
+      - name: Validate GUI JavaScript syntax and navigation
+        run: |
+          node --check gui/app.js
+          node tests/test_gui_navigation.cjs
       - name: Run repository Linux gate and package install check
         run: sh scripts/check.sh
 
@@ -80,9 +82,13 @@ jobs:
       - name: Install pinned Rust toolchain
         shell: powershell
         run: rustup toolchain install 1.96.0 --profile minimal --component clippy --component rustfmt
-      - name: Validate GUI JavaScript syntax
+      - name: Validate GUI JavaScript syntax and navigation
         shell: powershell
-        run: node --check gui/app.js
+        run: |
+          node --check gui/app.js
+          if ($LASTEXITCODE -ne 0) { throw 'GUI JavaScript syntax failed.' }
+          node tests/test_gui_navigation.cjs
+          if ($LASTEXITCODE -ne 0) { throw 'GUI navigation regression failed.' }
       - name: Run repository Windows gate and package install check
         shell: powershell
         run: .\scripts\check.ps1
