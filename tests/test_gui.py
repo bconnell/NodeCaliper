@@ -120,6 +120,15 @@ class HttpTests(unittest.TestCase):
             self.assertGreater(len(payload), 1000)
         self.assertNotIn(b"googleapis", body)
 
+    def test_gui_does_not_render_unmeasured_chart_bars(self):
+        html = (gui.ASSETS / "index.html").read_text(encoding="utf-8")
+        javascript = (gui.ASSETS / "app.js").read_text(encoding="utf-8")
+        self.assertNotIn('class="vbar"', html)
+        self.assertNotIn("ILLUSTRATIVE GRAPHIC", html)
+        self.assertIn('id="probe-visual-value">Not measured', html)
+        self.assertIn("checksum_hex", javascript)
+        self.assertIn("probe-visual-value", javascript)
+
     def test_prevents_cross_origin_invalid_token_and_host(self):
         for kwargs in ({"token": "bad"},
                        {"origin": "https://attacker.example"},
@@ -241,6 +250,8 @@ class NativeCliTests(unittest.TestCase):
         self.assertIs(estimate["inference_verified"], False)
         probe = gui.run_command(path, "cpu-probe", {"iterations": 10000})
         self.assertIs(probe["inference_benchmark"], False)
+        self.assertRegex(probe["checksum_hex"], r"^[0-9a-f]{16}$")
+        self.assertEqual(probe["checksum_hex"], format(probe["checksum"], "016x"))
 
     def test_real_http_gui_routes_execute_native_cli(self):
         binary = os.environ.get("NODECALIPER_GUI_BINARY")
