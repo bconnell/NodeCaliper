@@ -228,8 +228,8 @@ pub fn model_validation(value: &crate::model_validate::ValidationReport, json: b
 
 pub fn cpu_probe_json(value: &Probe) -> String {
     format!(
-        r#"{{"schema_version":1,"kind":"cpu_integer_probe","iterations":{},"elapsed_nanoseconds":{},"checksum":{},"inference_benchmark":false}}"#,
-        value.iterations, value.elapsed_nanos, value.checksum
+        r#"{{"schema_version":1,"kind":"cpu_integer_probe","iterations":{},"elapsed_nanoseconds":{},"checksum":{},"checksum_hex":"{:016x}","inference_benchmark":false}}"#,
+        value.iterations, value.elapsed_nanos, value.checksum, value.checksum
     )
 }
 
