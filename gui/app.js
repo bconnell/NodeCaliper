@@ -156,6 +156,11 @@ async function probe(event) {
     if (!Number.isInteger(iterations)) throw new Error('Iterations must be a whole number');
   } catch (error) { toast(error.message); return; }
   busy(button, true, 'Running…', 'Run CPU probe →');
+  put('probe-visual-value', 'Measuring…');
+  put('probe-visual-detail', 'Waiting for the selected native CPU diagnostic to finish.');
+  put('probe-time', '—');
+  put('probe-iterations', '—');
+  put('probe-checksum', '—');
   try {
     const data = await request('cpu-probe', {iterations: iterations});
     if (data.inference_benchmark !== false || data.iterations !== iterations ||
