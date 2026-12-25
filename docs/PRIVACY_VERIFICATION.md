@@ -7,8 +7,9 @@ capability can be advertised.
 
 The benchmark command does not implement this proposed monitoring. It runs an
 explicitly selected third-party runtime with the user's normal file and network
-permissions. Removing three known Hugging Face token environment variables is a
-limited credential precaution, not a sandbox or an offline/privacy guarantee.
+permissions. Clearing the inherited environment except an explicit allowlist of
+non-credential OS lookup, temporary-path, locale and GPU visibility settings
+is a limited credential precaution, not a sandbox or an offline/privacy guarantee.
 No network observations are collected or reported.
 
 The local hardware report now includes bounded GPU adapter descriptions and

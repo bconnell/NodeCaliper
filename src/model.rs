@@ -93,6 +93,12 @@ pub(crate) fn open_regular_model_file(
 }
 
 pub fn inspect_file(path: &Path) -> Result<ModelHeader, &'static str> {
+    inspect_file_snapshot(path).map(|(header, _)| header)
+}
+
+pub(crate) fn inspect_file_snapshot(
+    path: &Path,
+) -> Result<(ModelHeader, std::fs::Metadata), &'static str> {
     // Reject links and non-files before opening so a user's explicit file selection
     // cannot accidentally refer to a device, pipe, directory or alternate path.
     let selected =
@@ -118,7 +124,14 @@ pub fn inspect_file(path: &Path) -> Result<ModelHeader, &'static str> {
     let mut header = [0u8; HEADER_BYTES];
     file.read_exact(&mut header)
         .map_err(|_| "model header read failed or file changed")?;
-    parse_gguf_header(&header)
+    let parsed = parse_gguf_header(&header)?;
+    let after = file
+        .metadata()
+        .map_err(|_| "selected model metadata cannot be read")?;
+    if current.len() != after.len() || current.modified().ok() != after.modified().ok() {
+        return Err("selected model file changed during header inspection");
+    }
+    Ok((parsed, after))
 }
 
 #[cfg(test)]

@@ -87,7 +87,7 @@ def safe_relative_path(value: str) -> PurePosixPath:
     path = PurePosixPath(value)
     if (
         not value
-        or any(part == "" for part in value.split("/"))
+        or any(part in ("", ".", "..") for part in value.split("/"))
         or "\\" in value
         or "\x00" in value
         or any(ord(character) < 0x20 or ord(character) == 0x7F for character in value)

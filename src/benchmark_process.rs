@@ -15,6 +15,7 @@ const MEMORY_RESERVE_MIB: u64 = 1024;
 const DISK_RESERVE_BYTES: u64 = crate::resource_headroom::MINIMUM_DISK_HEADROOM_BYTES;
 const CAPTURE_LIMIT_BYTES: usize = benchmark::MAX_RUNTIME_OUTPUT_BYTES;
 const POLL_INTERVAL: Duration = Duration::from_millis(25);
+const RESOURCE_SAMPLE_INTERVAL: Duration = Duration::from_millis(250);
 const PIPE_DRAIN_TIMEOUT: Duration = Duration::from_secs(1);
 const PROCESS_TERMINATION_TIMEOUT: Duration = Duration::from_secs(1);
 
@@ -33,6 +34,7 @@ struct ProcessOutput {
 struct Preflight {
     runtime_path: PathBuf,
     model_bytes: u64,
+    model_header: crate::model::ModelHeader,
     required_bytes: u64,
     available_bytes: u64,
     available_commit_bytes: u64,
@@ -46,9 +48,35 @@ pub fn run(
 ) -> Result<ResultReport, &'static str> {
     initialize_cancellation(&CANCEL_REQUESTED, register_ctrl_c_handler)?;
 
-    let preflight = validate_and_preflight(request, available_memory, available_commit)?;
+    let mut preflight = validate_and_preflight(request, available_memory, available_commit)?;
     let command = benchmark_command(request, &preflight.runtime_path);
-    complete_run(request, preflight, command, &CANCEL_REQUESTED)
+    // Recheck after path inspection and command construction, before any child starts.
+    let fresh = crate::hardware::platform_memory()
+        .ok_or("fresh physical memory measurement unavailable; benchmark was not started")?;
+    if fresh.available_bytes < preflight.required_bytes {
+        return Err("fresh available physical memory is insufficient; benchmark was not started");
+    }
+    let fresh_disk = crate::resource_headroom::minimum_available_for_paths(
+        filesystem_query_path_for_selected_file(&request.model),
+        filesystem_query_path_for_selected_file(&preflight.runtime_path),
+    );
+    validate_commit_and_disk_headroom(
+        preflight.required_bytes,
+        fresh.available_commit_bytes,
+        fresh_disk,
+    )?;
+    preflight.available_bytes = fresh.available_bytes;
+    preflight.available_commit_bytes = fresh
+        .available_commit_bytes
+        .ok_or("fresh commit headroom unavailable")?;
+    preflight.available_disk_bytes = fresh_disk.ok_or("fresh disk headroom unavailable")?;
+    complete_run(
+        request,
+        preflight,
+        command,
+        &CANCEL_REQUESTED,
+        runtime_memory_guard,
+    )
 }
 
 fn complete_run(
@@ -56,12 +84,18 @@ fn complete_run(
     preflight: Preflight,
     command: Command,
     cancel_requested: &AtomicBool,
+    resource_guard: impl FnMut() -> Result<(), &'static str>,
 ) -> Result<ResultReport, &'static str> {
-    verify_model_before_launch(&request.model, preflight.model_bytes)?;
-    let output = execute_command(
+    verify_model_before_launch(
+        &request.model,
+        preflight.model_bytes,
+        &preflight.model_header,
+    )?;
+    let output = execute_command_monitored(
         command,
         Duration::from_secs(request.timeout_seconds),
         cancel_requested,
+        resource_guard,
     )?;
     let metrics = benchmark::parse_llama_bench_json(&output.stdout, request)?;
 
@@ -88,15 +122,29 @@ fn complete_run(
     })
 }
 
-fn verify_model_before_launch(path: &Path, expected_bytes: u64) -> Result<(), &'static str> {
-    let (_file, metadata) = crate::model::open_regular_model_file(
-        path,
-        "selected model changed before runtime launch",
-        "selected model changed before runtime launch",
-        "selected model changed before runtime launch",
-    )?;
-    if metadata.len() != expected_bytes {
+fn verify_model_before_launch(
+    path: &Path,
+    expected_bytes: u64,
+    expected_header: &crate::model::ModelHeader,
+) -> Result<(), &'static str> {
+    let (header, metadata) = crate::model::inspect_file_snapshot(path)
+        .map_err(|_| "selected model changed before runtime launch")?;
+    if metadata.len() != expected_bytes || &header != expected_header {
         return Err("selected model changed before runtime launch");
+    }
+    Ok(())
+}
+
+fn runtime_memory_guard() -> Result<(), &'static str> {
+    let reserve = MEMORY_RESERVE_MIB * 1_048_576;
+    let memory = crate::hardware::platform_memory()
+        .ok_or("benchmark runtime memory observation is unavailable")?;
+    if memory.available_bytes < reserve
+        || memory
+            .available_commit_bytes
+            .map_or(true, |available| available < reserve)
+    {
+        return Err("benchmark crossed the observed physical or commit memory reserve");
     }
     Ok(())
 }
@@ -113,13 +161,9 @@ fn validate_and_preflight(
     if !model_metadata.file_type().is_file() || model_metadata.len() == 0 {
         return Err("selected model must be a nonempty regular local file");
     }
-    crate::model::inspect_file(&request.model)?;
-    let confirmed_model_metadata = std::fs::symlink_metadata(&request.model)
-        .map_err(|_| "selected model file changed during inspection")?;
-    if !confirmed_model_metadata.file_type().is_file()
-        || confirmed_model_metadata.len() == 0
-        || confirmed_model_metadata.len() != model_metadata.len()
-    {
+    let (model_header, confirmed_model_metadata) =
+        crate::model::inspect_file_snapshot(&request.model)?;
+    if confirmed_model_metadata.len() != model_metadata.len() {
         return Err("selected model file changed during inspection");
     }
 
@@ -152,6 +196,7 @@ fn validate_and_preflight(
             Ok(Preflight {
                 runtime_path,
                 model_bytes: estimate.model_bytes,
+                model_header,
                 required_bytes: estimate.required_bytes,
                 available_bytes,
                 available_commit_bytes,
@@ -249,13 +294,36 @@ fn benchmark_arguments(request: &Request) -> Vec<std::ffi::OsString> {
     .into()
 }
 
+fn isolate_runtime_environment(command: &mut Command) {
+    // Preserve only basic, non-credential OS lookup and temporary-path settings.
+    // This is not a filesystem/network sandbox, nor proof that a trusted runtime
+    // cannot read credentials elsewhere. No arbitrary inherited environment.
+    command.env_clear();
+    for name in [
+        "PATH",
+        "SystemRoot",
+        "WINDIR",
+        "SystemDrive",
+        "LANG",
+        "LC_ALL",
+        "LC_CTYPE",
+        "TEMP",
+        "TMP",
+        "TMPDIR",
+        "CUDA_VISIBLE_DEVICES",
+        "HIP_VISIBLE_DEVICES",
+        "ROCR_VISIBLE_DEVICES",
+    ] {
+        if let Some(value) = std::env::var_os(name) {
+            command.env(name, value);
+        }
+    }
+}
+
 fn benchmark_command(request: &Request, runtime_path: &Path) -> Command {
     let mut command = Command::new(runtime_path);
-    command
-        .args(benchmark_arguments(request))
-        .env_remove("HF_TOKEN")
-        .env_remove("HF_HUB_TOKEN")
-        .env_remove("HUGGING_FACE_HUB_TOKEN");
+    command.args(benchmark_arguments(request));
+    isolate_runtime_environment(&mut command);
     command
 }
 
@@ -278,14 +346,25 @@ fn initialize_cancellation(
     register_handler()
 }
 
+#[cfg(test)]
 fn execute_command(
+    command: Command,
+    timeout: Duration,
+    cancel_requested: &AtomicBool,
+) -> Result<ProcessOutput, &'static str> {
+    execute_command_monitored(command, timeout, cancel_requested, || Ok(()))
+}
+
+fn execute_command_monitored(
     mut command: Command,
     timeout: Duration,
     cancel_requested: &AtomicBool,
+    mut resource_guard: impl FnMut() -> Result<(), &'static str>,
 ) -> Result<ProcessOutput, &'static str> {
     if cancel_requested.load(Ordering::SeqCst) {
         return Err("benchmark was canceled before it started");
     }
+    resource_guard()?;
     let started = Instant::now();
     command
         .stdin(Stdio::null())
@@ -330,7 +409,16 @@ fn execute_command(
     };
 
     let mut peak_working_set_bytes = None;
+    let mut next_resource_sample = Instant::now() + RESOURCE_SAMPLE_INTERVAL;
     let status = loop {
+        if Instant::now() >= next_resource_sample {
+            if let Err(reason) = resource_guard() {
+                let cleanup = terminate_owned(&mut child, &process_group);
+                discard_pipe_readers(output_reader, error_reader);
+                return Err(cleanup.err().unwrap_or(reason));
+            }
+            next_resource_sample = Instant::now() + RESOURCE_SAMPLE_INTERVAL;
+        }
         if let Some(sample) = sample_working_set(&child) {
             peak_working_set_bytes =
                 Some(peak_working_set_bytes.map_or(sample, |prior: u64| prior.max(sample)));
@@ -1120,17 +1208,55 @@ mod tests {
     }
 
     #[test]
-    fn runtime_command_removes_known_hugging_face_token_variables() {
+    fn runtime_command_removes_arbitrary_credentials_from_environment() {
+        let script = if cfg!(windows) {
+            "if ($env:NODECALIPER_TEST_SECRET) { exit 9 }; [Console]::Out.Write('absent')"
+        } else {
+            r#"test -z "$NODECALIPER_TEST_SECRET" || exit 9; printf absent"#
+        };
+        let mut command = test_command(script);
+        command.env("NODECALIPER_TEST_SECRET", "synthetic-only");
+        isolate_runtime_environment(&mut command);
+        let output =
+            execute_command(command, Duration::from_secs(5), &AtomicBool::new(false)).unwrap();
+        assert_eq!(output.stdout, b"absent");
         let selected = request();
         let command = benchmark_command(&selected, &selected.runtime);
-        let removed: Vec<_> = command
+        assert!(!command
             .get_envs()
-            .filter(|&(_, value)| value.is_none())
-            .map(|(key, _)| key.to_string_lossy().into_owned())
-            .collect();
-        for name in ["HF_TOKEN", "HF_HUB_TOKEN", "HUGGING_FACE_HUB_TOKEN"] {
-            assert!(removed.iter().any(|value| value == name));
-        }
+            .any(|(key, _)| key == "HF_TOKEN" || key == "AWS_SECRET_ACCESS_KEY"));
+    }
+
+    #[test]
+    fn resource_guard_refusal_prevents_launch_and_stops_owned_child() {
+        let script = if cfg!(windows) {
+            "Start-Sleep -Seconds 5"
+        } else {
+            "sleep 5"
+        };
+        let mut samples = 0;
+        let result = execute_command_monitored(
+            test_command(script),
+            Duration::from_secs(10),
+            &AtomicBool::new(false),
+            || {
+                samples += 1;
+                if samples == 1 {
+                    Ok(())
+                } else {
+                    Err("synthetic memory reserve crossed")
+                }
+            },
+        );
+        assert_eq!(result.unwrap_err(), "synthetic memory reserve crossed");
+        assert_eq!(samples, 2);
+        let denied = execute_command_monitored(
+            test_command(script),
+            Duration::from_secs(10),
+            &AtomicBool::new(false),
+            || Err("synthetic admission denied"),
+        );
+        assert_eq!(denied.unwrap_err(), "synthetic admission denied");
     }
 
     #[test]
@@ -1218,6 +1344,7 @@ mod tests {
         let preflight = Preflight {
             runtime_path: selected.runtime.clone(),
             model_bytes: 24,
+            model_header: crate::model::parse_gguf_header(&test_model_header()).unwrap(),
             required_bytes: 1_610_612_760,
             available_bytes: 2_000_000_000,
             available_commit_bytes: 2_000_000_000,
@@ -1228,6 +1355,7 @@ mod tests {
             preflight,
             test_command(&script),
             &AtomicBool::new(false),
+            || Ok(()),
         )
         .expect("synthetic runtime output should produce a bounded report");
 
@@ -1270,6 +1398,7 @@ mod tests {
         let preflight = Preflight {
             runtime_path: selected.runtime.clone(),
             model_bytes: 24,
+            model_header: crate::model::parse_gguf_header(&test_model_header()).unwrap(),
             required_bytes: 1_610_612_760,
             available_bytes: 2_000_000_000,
             available_commit_bytes: 2_000_000_000,
@@ -1290,6 +1419,60 @@ mod tests {
             preflight,
             test_command(&script),
             &AtomicBool::new(false),
+            || Ok(()),
+        );
+
+        assert!(matches!(
+            result,
+            Err("selected model changed before runtime launch")
+        ));
+        assert!(!marker_path.exists(), "runtime command must not be spawned");
+    }
+
+    #[test]
+    fn same_size_invalid_model_header_before_launch_prevents_runtime_spawn() {
+        use std::fs;
+
+        struct OwnedArtifacts(PathBuf, PathBuf);
+        impl Drop for OwnedArtifacts {
+            fn drop(&mut self) {
+                let _ = fs::remove_file(&self.0);
+                let _ = fs::remove_file(&self.1);
+            }
+        }
+
+        let model_path = test_artifact_path("benchmark-same-size-model", "gguf");
+        let marker_path = test_artifact_path("benchmark-same-size-runtime", "tmp");
+        let _cleanup = OwnedArtifacts(model_path.clone(), marker_path.clone());
+        fs::write(&model_path, test_model_header()).expect("test model fixture should be created");
+
+        let mut selected = request();
+        selected.model = model_path.clone();
+        let preflight = Preflight {
+            runtime_path: selected.runtime.clone(),
+            model_bytes: 24,
+            model_header: crate::model::parse_gguf_header(&test_model_header()).unwrap(),
+            required_bytes: 1_610_612_760,
+            available_bytes: 2_000_000_000,
+            available_commit_bytes: 2_000_000_000,
+            available_disk_bytes: 3_000_000_000,
+        };
+        let mut changed_header = test_model_header().to_vec();
+        changed_header[0..4].copy_from_slice(b"NOPE");
+        fs::write(&model_path, changed_header).expect("test model fixture should be changed");
+
+        let marker = marker_path.to_string_lossy().replace('\'', "''");
+        let script = if cfg!(windows) {
+            format!("Set-Content -LiteralPath '{marker}' -Value started")
+        } else {
+            format!("printf started > '{marker}'")
+        };
+        let result = complete_run(
+            &selected,
+            preflight,
+            test_command(&script),
+            &AtomicBool::new(false),
+            || Ok(()),
         );
 
         assert!(matches!(

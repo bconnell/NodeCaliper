@@ -8,11 +8,14 @@ No telemetry, inference, external network listener or account is involved.
 from __future__ import annotations
 
 import argparse
+import hashlib
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
 import os
 from pathlib import Path
 import secrets
+import socket
+import time
 import stat
 import subprocess
 import sys
@@ -26,6 +29,121 @@ MAX_OUTPUT_BYTES = 2 * 1024 * 1024
 MAX_ITERATIONS = 5_000_000
 MAX_UINT64 = (1 << 64) - 1
 MAX_MIB = 1_048_576
+REQUEST_READ_DEADLINE_SECONDS = 10.0
+SOCKET_IDLE_TIMEOUT_SECONDS = 5.0
+# A local browser needs concurrent assets while one measurement runs.
+# Bound request workers by hardware within a small, deliberate safety budget.
+MAX_CONNECTIONS = max(4, min(16, 2 * (os.cpu_count() or 1)))
+
+
+class ChildCleanupUncertain(RuntimeError):
+    """The selected executable kept resources open; do not launch another."""
+
+
+def _local_absolute_path(path: Path) -> bool:
+    if not path.is_absolute():
+        return False
+    if os.name == "nt":
+        # Reject UNC and device namespaces before any filesystem operation.
+        return len(path.drive) == 2 and path.drive[0].isascii() and path.drive[0].isalpha() and path.drive[1] == ":"
+    return True
+
+
+def _reject_duplicate_pairs(pairs):
+    result = {}
+    for key, value in pairs:
+        if key in result:
+            raise ValueError("Duplicate JSON key")
+        result[key] = value
+    return result
+
+
+def _reject_nonfinite(value):
+    raise ValueError("Non-finite JSON number")
+
+
+def _strict_json(raw):
+    return json.loads(raw, object_pairs_hook=_reject_duplicate_pairs,
+                      parse_constant=_reject_nonfinite)
+
+
+def _run_bounded(argv, timeout, *, limit=MAX_OUTPUT_BYTES):
+    """Capture only the bounded output of a single explicitly selected child.
+
+    Readers stop retaining data immediately at their limits. The parent
+    terminates only the directly owned child on timeout/overflow. If pipes
+    remain open after that child exits, fail closed rather than launching more.
+    """
+    flags = subprocess.CREATE_NO_WINDOW if os.name == "nt" else 0
+    child = subprocess.Popen(argv, stdin=subprocess.DEVNULL,
+                             stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                             creationflags=flags)
+    overflow = threading.Event()
+    reader_error = threading.Event()
+    captured = [bytearray(), bytearray()]
+
+    def collect(pipe, slot):
+        try:
+            while True:
+                chunk = os.read(pipe.fileno(), 8192)
+                if not chunk:
+                    return
+                remaining = limit - len(captured[slot])
+                if len(chunk) > remaining:
+                    captured[slot].extend(chunk[:remaining])
+                    overflow.set()
+                    return
+                captured[slot].extend(chunk)
+        except OSError:
+            reader_error.set()
+        finally:
+            pipe.close()
+
+    readers = [threading.Thread(target=collect, args=(pipe, slot), daemon=True)
+               for slot, pipe in enumerate((child.stdout, child.stderr))]
+    started_readers = []
+    deadline = time.monotonic() + timeout
+    reason = None
+    try:
+        for reader in readers:
+            reader.start()
+            started_readers.append(reader)
+        while child.poll() is None:
+            if overflow.is_set():
+                reason = "NodeCaliper output exceeds the GUI transfer safety limit"
+                break
+            if reader_error.is_set():
+                reason = "NodeCaliper output could not be read"
+                break
+            if time.monotonic() >= deadline:
+                reason = "The local command exceeded its bounded execution time"
+                break
+            time.sleep(0.01)
+    finally:
+        if child.poll() is None:
+            try:
+                child.kill()
+            except ProcessLookupError:
+                pass
+            try:
+                child.wait(timeout=2)
+            except subprocess.TimeoutExpired as exc:
+                raise ChildCleanupUncertain("The owned child did not terminate within the cleanup window") from exc
+        for slot, reader in enumerate(readers):
+            if reader not in started_readers:
+                (child.stdout, child.stderr)[slot].close()
+        drain_deadline = time.monotonic() + 2
+        for reader in started_readers:
+            reader.join(max(0, drain_deadline - time.monotonic()))
+        if any(reader.is_alive() for reader in started_readers):
+            raise ChildCleanupUncertain("The owned child's pipes did not close; restart after checking the selected executable")
+    if overflow.is_set():
+        raise RuntimeError("NodeCaliper output exceeds the GUI transfer safety limit")
+    if reader_error.is_set():
+        raise RuntimeError("NodeCaliper output could not be read")
+    if reason:
+        raise RuntimeError(reason)
+    return subprocess.CompletedProcess(argv, child.returncode, bytes(captured[0]), bytes(captured[1]))
 
 
 def _regular_binary(path: Path) -> bool:
@@ -39,10 +157,36 @@ def _regular_binary(path: Path) -> bool:
     return stat.S_ISREG(info.st_mode) and (os.name == "nt" or os.access(path, os.X_OK))
 
 
+def binary_fingerprint(path: Path):
+    """Bind a GUI session to the selected executable's observed bytes."""
+    if not _local_absolute_path(path) or not _regular_binary(path):
+        raise RuntimeError("The selected executable is missing or unsafe")
+    deadline = time.monotonic() + 5
+    digest = hashlib.sha256()
+    def identity(info):
+        return (info.st_dev, info.st_ino, info.st_size, info.st_mtime_ns)
+    try:
+        before = path.lstat()
+        with path.open("rb") as stream:
+            if identity(os.fstat(stream.fileno())) != identity(before):
+                raise RuntimeError("Selected executable changed during identity check")
+            for chunk in iter(lambda: stream.read(65536), b""):
+                if time.monotonic() >= deadline:
+                    raise RuntimeError("Executable identity check exceeded its time limit")
+                digest.update(chunk)
+            if identity(os.fstat(stream.fileno())) != identity(before):
+                raise RuntimeError("Selected executable changed during identity check")
+        if not _regular_binary(path) or identity(path.lstat()) != identity(before):
+            raise RuntimeError("Selected executable changed during identity check")
+    except OSError as exc:
+        raise RuntimeError("Selected executable identity could not be read") from exc
+    return identity(before), digest.hexdigest()
+
+
 def resolve_binary(explicit: str | None) -> Path:
     if explicit:
         candidate = Path(explicit).expanduser().absolute()
-        if not _regular_binary(candidate):
+        if not _local_absolute_path(candidate) or not _regular_binary(candidate):
             raise ValueError("The selected NodeCaliper executable is missing or unsafe")
         return candidate
     suffix = ".exe" if os.name == "nt" else ""
@@ -87,7 +231,7 @@ def command_arguments(action: str, data: object) -> list[str]:
         model_path = data["path"]
         if (not isinstance(model_path, str) or not 1 <= len(model_path) <= 1024
                 or any(ord(char) < 32 or ord(char) == 127 for char in model_path)
-                or not Path(model_path).is_absolute()):
+                or not _local_absolute_path(Path(model_path))):
             raise ValueError("Enter an absolute local model file path")
         return [action, "--file", model_path, "--json"]
     raise ValueError("Unsupported action")
@@ -95,15 +239,12 @@ def command_arguments(action: str, data: object) -> list[str]:
 
 def run_command(binary: Path, action: str, data: object) -> dict:
     args = command_arguments(action, data)
-    flags = subprocess.CREATE_NO_WINDOW if os.name == "nt" else 0
+    if not _regular_binary(binary):
+        raise RuntimeError("The selected NodeCaliper executable is missing or unsafe")
     try:
-        result = subprocess.run([str(binary)] + args, stdin=subprocess.DEVNULL,
-                                stdout=subprocess.PIPE, stderr=subprocess.PIPE,
-                                timeout={"cpu-probe": 20, "model-summary": 30,
-                                         "model-validate": 60}.get(action, 12),
-                                creationflags=flags, check=False)
-    except subprocess.TimeoutExpired as exc:
-        raise RuntimeError("The local command exceeded its bounded execution time") from exc
+        result = _run_bounded([str(binary)] + args,
+                              {"cpu-probe": 20, "model-summary": 30,
+                               "model-validate": 60}.get(action, 12))
     except OSError as exc:
         raise RuntimeError("Could not start the selected executable") from exc
     if result.returncode != 0:
@@ -111,8 +252,8 @@ def run_command(binary: Path, action: str, data: object) -> dict:
     if len(result.stdout) > MAX_OUTPUT_BYTES:
         raise RuntimeError("NodeCaliper output exceeds the GUI transfer safety limit")
     try:
-        value = json.loads(result.stdout)
-    except (ValueError, UnicodeDecodeError) as exc:
+        value = _strict_json(result.stdout)
+    except (ValueError, UnicodeDecodeError, RecursionError) as exc:
         raise RuntimeError("NodeCaliper did not return valid JSON") from exc
     expected = {"inspect": "hardware_snapshot", "evaluate": "memory_budget_estimate",
                 "cpu-probe": "cpu_integer_probe", "model-header": "model_header",
@@ -125,14 +266,82 @@ def run_command(binary: Path, action: str, data: object) -> dict:
 
 class LocalServer(ThreadingHTTPServer):
     allow_reuse_address = False
-    daemon_threads = True
+    daemon_threads = False
+    block_on_close = True
 
-    def __init__(self, binary: Path):
+    def __init__(self, binary: Path, *, max_connections=MAX_CONNECTIONS,
+                 read_deadline=REQUEST_READ_DEADLINE_SECONDS, expected_binary_identity=None):
         self.binary = binary
+        self.expected_binary_identity = expected_binary_identity
         self.token = secrets.token_urlsafe(32)
         self.execution_lock = threading.Lock()
+        self.execution_disabled = False
+        self._connection_lock = threading.Lock()
+        self._connections = set()
+        self._reading = {}
+        self._max_connections = max_connections
+        self._read_deadline = read_deadline
         super().__init__(("127.0.0.1", 0), RequestHandler)
         self.origin = "http://127.0.0.1:{}".format(self.server_port)
+
+    @property
+    def active_connections(self):
+        with self._connection_lock:
+            return len(self._connections)
+
+    def process_request(self, request, client_address):
+        with self._connection_lock:
+            admitted = len(self._connections) < self._max_connections
+            if admitted:
+                self._connections.add(request)
+                self._reading[request] = time.monotonic() + self._read_deadline
+        if not admitted:
+            self.shutdown_request(request)
+            return
+        try:
+            request.settimeout(SOCKET_IDLE_TIMEOUT_SECONDS)
+            super().process_request(request, client_address)
+        except BaseException:
+            self._release(request)
+            self.shutdown_request(request)
+            raise
+
+    def _release(self, request):
+        with self._connection_lock:
+            self._reading.pop(request, None)
+            self._connections.discard(request)
+
+    def process_request_thread(self, request, client_address):
+        try:
+            super().process_request_thread(request, client_address)
+        finally:
+            self._release(request)
+
+    def request_read_complete(self, request):
+        with self._connection_lock:
+            self._reading.pop(request, None)
+
+    def _expire_readers(self, *, all_readers=False):
+        now = time.monotonic()
+        with self._connection_lock:
+            for request, deadline in tuple(self._reading.items()):
+                if all_readers or now >= deadline:
+                    self._reading.pop(request, None)
+                    try:
+                        request.shutdown(socket.SHUT_RDWR)
+                    except OSError:
+                        pass
+
+    def service_actions(self):
+        self._expire_readers()
+
+    def handle_error(self, request, client_address):
+        if not isinstance(sys.exc_info()[1], (ConnectionError, TimeoutError, OSError)):
+            print("NodeCaliper GUI: local request failed", file=sys.stderr)
+
+    def server_close(self):
+        self._expire_readers(all_readers=True)
+        super().server_close()
 
 
 class RequestHandler(BaseHTTPRequestHandler):
@@ -166,9 +375,10 @@ class RequestHandler(BaseHTTPRequestHandler):
                    "application/json; charset=utf-8")
 
     def _host_valid(self) -> bool:
-        return self.headers.get("Host") == "127.0.0.1:{}".format(self.server.server_port)
+        return self.headers.get_all("Host") == ["127.0.0.1:{}".format(self.server.server_port)]
 
     def do_GET(self) -> None:
+        self.server.request_read_complete(self.connection)
         if not self._host_valid():
             self._json(403, {"error": "Incorrect local host"})
             return
@@ -195,17 +405,21 @@ class RequestHandler(BaseHTTPRequestHandler):
         self._send(200, content, mime)
 
     def do_POST(self) -> None:
-        if not self._host_valid() or self.headers.get("Origin") != self.server.origin:
+        if not self._host_valid() or self.headers.get_all("Origin") != [self.server.origin]:
             self._json(403, {"error": "Request not from the local GUI"})
             return
-        if self.headers.get("X-NodeCaliper-Token") != self.server.token:
+        if self.headers.get_all("X-NodeCaliper-Token") != [self.server.token]:
             self._json(403, {"error": "Invalid session token"})
             return
-        if self.headers.get("Content-Type", "").split(";", 1)[0].strip() != "application/json":
+        if len(self.headers.get_all("Content-Type", [])) != 1 or self.headers.get("Content-Type", "").split(";", 1)[0].strip() != "application/json":
             self._json(415, {"error": "Expected application/json"})
             return
-        if self.headers.get("Transfer-Encoding"):
+        if self.headers.get_all("Transfer-Encoding"):
             self._json(400, {"error": "Streaming requests are not supported"})
+            return
+        lengths = self.headers.get_all("Content-Length", [])
+        if len(lengths) > 1:
+            self._json(400, {"error": "Ambiguous request length"})
             return
         length = self.headers.get("Content-Length")
         if length is None or len(length) > 8 or not length.isascii() or not length.isdigit():
@@ -223,17 +437,33 @@ class RequestHandler(BaseHTTPRequestHandler):
             self._json(404, {"error": "Unsupported action"})
             return
         try:
-            data = json.loads(self.rfile.read(body_length))
+            raw_body = self.rfile.read(body_length)
+            if len(raw_body) != body_length:
+                raise ValueError("Incomplete request")
+            self.server.request_read_complete(self.connection)
+            data = _strict_json(raw_body)
             # Validate all arguments before acquiring the one-child execution slot.
             command_arguments(action, data)
-        except (ValueError, UnicodeDecodeError) as exc:
+        except (ValueError, UnicodeDecodeError, RecursionError, OSError) as exc:
             self._json(400, {"error": str(exc)[:160]})
             return
         if not self.server.execution_lock.acquire(blocking=False):
             self._json(429, {"error": "Another local measurement is in progress. Try again."})
             return
         try:
+            if self.server.execution_disabled:
+                self._json(503, {"error": "Execution disabled after uncertain child cleanup"})
+                return
+            if self.server.expected_binary_identity is not None:
+                if binary_fingerprint(self.server.binary) != self.server.expected_binary_identity:
+                    self.server.execution_disabled = True
+                    self._json(503, {"error": "Selected executable changed. Restart the GUI after verifying it."})
+                    return
             result = run_command(self.server.binary, action, data)
+        except ChildCleanupUncertain as exc:
+            self.server.execution_disabled = True
+            self._json(503, {"error": str(exc)[:160]})
+            return
         except RuntimeError as exc:
             self._json(502, {"error": str(exc)[:160]})
             return
@@ -249,14 +479,16 @@ def main() -> int:
     args = parser.parse_args()
     try:
         binary = resolve_binary(args.executable)
-        process = subprocess.run([str(binary), "--version"], capture_output=True,
-                                 timeout=5, check=False)
+        expected_binary_identity = binary_fingerprint(binary)
+        process = _run_bounded([str(binary), "--version"], 5, limit=8192)
+        if binary_fingerprint(binary) != expected_binary_identity:
+            raise RuntimeError("Selected executable changed during startup")
         if process.returncode != 0 or not process.stdout.startswith(b"nodecaliper "):
             raise ValueError("The selected executable does not identify itself as NodeCaliper")
-    except (ValueError, subprocess.SubprocessError, OSError) as exc:
+    except (ValueError, subprocess.SubprocessError, OSError, RuntimeError) as exc:
         print("NodeCaliper GUI: {}".format(exc), file=sys.stderr)
         return 2
-    server = LocalServer(binary)
+    server = LocalServer(binary, expected_binary_identity=expected_binary_identity)
     address = server.origin + "/"
     print("NodeCaliper GUI running at {} (Ctrl+C to stop)".format(address), flush=True)
     if not args.no_browser:

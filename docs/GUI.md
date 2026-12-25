@@ -49,8 +49,27 @@ The GUI does not load GGUF weights into an inference runtime, launch an external
 
 ## Security and privacy
 
-The server binds exclusively to 127.0.0.1 with an OS-assigned port. It only serves the checked-in HTML, CSS and JavaScript, and has no external scripts, network clients or telemetry. API actions require the exact local Host and Origin, a random session token, a bounded JSON payload and explicit allowlisted parameters. Commands use fixed argument vectors without shell expansion, with timeouts and output-size limits. Hardware details are visible to the owner in the local browser, so review screenshots or JSON before public sharing.
+The server binds exclusively to 127.0.0.1 with an OS-assigned port. It only serves the checked-in HTML, CSS and JavaScript, and has no external scripts, network clients or telemetry. API actions require the exact local Host and Origin, a random session token, a bounded JSON payload and explicit allowlisted parameters. Commands use fixed argument vectors without shell expansion. Both output streams are bounded while being read, and timeout/overflow stops the explicitly owned child. If its cleanup cannot be established, the session refuses further execution. The executable's observed identity and SHA-256 are checked at startup and before each API measurement. This does not close the interval between the check and OS process creation; use only a trusted local executable and file locations. Windows UNC and device-namespace selections are rejected; local-looking paths can still refer to remote mounts. Hardware details are visible to the owner in the local browser, so review screenshots or JSON before public sharing.
 
-The local server handles browser asset and API requests independently, sends nonpersistent HTTP responses, and admits only one NodeCaliper measurement command at a time. If another measurement is running, the API returns a clear `429` busy response instead of launching a competing child. This prevents an idle browser connection from blocking all controls while keeping native workloads serialized. The interface does not need a persistent HTTP connection to function.
+The local server handles browser assets and API requests independently, sends nonpersistent HTTP responses, and admits only one NodeCaliper measurement command at a time. Connection workers are bounded using the reported processor count (4–16 workers), with a 5-second socket idle limit and 10-second absolute request-read deadline. Saturated connections are closed. Repeated authorization headers, ambiguous lengths, truncated bodies and duplicate JSON keys are refused before native execution. If another measurement is running, the API returns a clear `429` busy response instead of launching a competing child. This prevents an idle browser connection from blocking all controls while keeping native workloads serialized. The interface does not need a persistent HTTP connection to function.
 
-The native Windows and Linux release gates run `test_gui.py` using the exact built release executable. Tests exercise real local HTTP routes through that executable, browser-style persistent socket handling, concurrent asset requests, admission control, request authorization, and negative input controls. These prove server and CLI operation, not full pixel-level browser usability or physical GPU-model performance. A screenshot produced with synthetic fixtures is not evidence of a physical host's performance.
+The native Windows and Linux release gates run `test_gui.py` using the exact built release executable. Tests exercise real local HTTP routes through that executable, browser-style persistent socket handling, concurrent asset requests, admission control, request authorization, and negative input controls. The dependency-free JavaScript regression also checks that edited or failed requests clear stale result state. These prove server and CLI operation, not full pixel-level browser usability or physical GPU-model performance. A screenshot produced with synthetic fixtures is not evidence of a physical host's performance.
+
+
+## Interface contract (version 1)
+
+The authoritative interface remains the existing local dark-blue dashboard.
+Navigation follows document sections and synchronizes the visible selection
+and breadcrumb; the shared-row Estimate and Diagnostics selection remains
+stable. Native-result states are pending, working, verified report, unknown
+or error. Edited inputs and failed requests must not retain misleading
+previous results. Do not replace observed values with simulated charts.
+
+Use the existing palette, explicit keyboard focus, text status in addition
+to color, and adaptive one-column layout on narrow views. Important small
+text, including button text and navigation captions, targets a 4.5:1
+foreground/background contrast ratio; test the actual documented CSS pairs.
+Reduced-motion preferences remain respected. Changes that affect typography,
+layout, controls, keyboard navigation or data visualization require visual
+and functional regression checks against this contract. Structural and
+contrast calculations alone do not certify real-browser accessibility.

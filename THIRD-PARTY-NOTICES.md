@@ -1,6 +1,6 @@
 # Third-party notices
 
-NodeCaliper''s `Cargo.lock` contains 23 registry packages. This index covers that locked set, including target-specific and development dependencies. License expressions below are the package metadata values recorded in [the dependency source audit](docs/DEPENDENCY-LICENSE-AUDIT.md); they are reproduced for reference and are not a compatibility determination.
+NodeCaliper's `Cargo.lock` contains 23 registry packages. This index covers that locked set, including target-specific and development dependencies. License expressions below are the package metadata values recorded in [the dependency source audit](docs/DEPENDENCY-LICENSE-AUDIT.md); they are reproduced for reference and are not a compatibility determination.
 
 License and notice files are included under `third-party-licenses/<package>-<version>/`. Files from published crate archives are copied without modification. The four crate archives that omit a license file use the upstream `LICENSE.md` at the exact source revision recorded in the audit; all four upstream files have Git blob `540ae4c81adb5f64a9f61e222b688880da24300e`.
 
@@ -20,10 +20,10 @@ License and notice files are included under `third-party-licenses/<package>-<ver
 | `objc2-encode` | `4.1.0` | `MIT` | [LICENSE.md](third-party-licenses/objc2-encode-4.1.0/LICENSE.md) — [upstream revision](https://github.com/madsmtm/objc2/blob/8d214f5477365ffcbcbb7de058c86ed9a518efb7/LICENSE.md) |
 | `proc-macro2` | `1.0.107` | `MIT OR Apache-2.0` | [LICENSE-APACHE](third-party-licenses/proc-macro2-1.0.107/LICENSE-APACHE), [LICENSE-MIT](third-party-licenses/proc-macro2-1.0.107/LICENSE-MIT) |
 | `quote` | `1.0.47` | `MIT OR Apache-2.0` | [LICENSE-APACHE](third-party-licenses/quote-1.0.47/LICENSE-APACHE), [LICENSE-MIT](third-party-licenses/quote-1.0.47/LICENSE-MIT) |
-| `serde` | `1.0.229` | `MIT OR Apache-2.0` | [LICENSE-APACHE](third-party-licenses/serde-1.0.229/LICENSE-APACHE), [LICENSE-MIT](third-party-licenses/serde-1.0.229/LICENSE-MIT) |
-| `serde_core` | `1.0.229` | `MIT OR Apache-2.0` | [LICENSE-APACHE](third-party-licenses/serde_core-1.0.229/LICENSE-APACHE), [LICENSE-MIT](third-party-licenses/serde_core-1.0.229/LICENSE-MIT) |
-| `serde_derive` | `1.0.229` | `MIT OR Apache-2.0` | [LICENSE-APACHE](third-party-licenses/serde_derive-1.0.229/LICENSE-APACHE), [LICENSE-MIT](third-party-licenses/serde_derive-1.0.229/LICENSE-MIT) |
-| `serde_json` | `1.0.154` | `MIT OR Apache-2.0` | [LICENSE-APACHE](third-party-licenses/serde_json-1.0.154/LICENSE-APACHE), [LICENSE-MIT](third-party-licenses/serde_json-1.0.154/LICENSE-MIT) |
+| `serde` | `1.0.230` | `MIT OR Apache-2.0` | [LICENSE-APACHE](third-party-licenses/serde-1.0.230/LICENSE-APACHE), [LICENSE-MIT](third-party-licenses/serde-1.0.230/LICENSE-MIT) |
+| `serde_core` | `1.0.230` | `MIT OR Apache-2.0` | [LICENSE-APACHE](third-party-licenses/serde_core-1.0.230/LICENSE-APACHE), [LICENSE-MIT](third-party-licenses/serde_core-1.0.230/LICENSE-MIT) |
+| `serde_derive` | `1.0.230` | `MIT OR Apache-2.0` | [LICENSE-APACHE](third-party-licenses/serde_derive-1.0.230/LICENSE-APACHE), [LICENSE-MIT](third-party-licenses/serde_derive-1.0.230/LICENSE-MIT) |
+| `serde_json` | `1.0.157` | `MIT OR Apache-2.0` | [LICENSE-APACHE](third-party-licenses/serde_json-1.0.157/LICENSE-APACHE), [LICENSE-MIT](third-party-licenses/serde_json-1.0.157/LICENSE-MIT) |
 | `syn` | `3.0.9` | `MIT OR Apache-2.0` | [LICENSE-APACHE](third-party-licenses/syn-3.0.9/LICENSE-APACHE), [LICENSE-MIT](third-party-licenses/syn-3.0.9/LICENSE-MIT) |
 | `unicode-ident` | `1.0.27` | `(MIT OR Apache-2.0) AND Unicode-3.0` | [LICENSE-APACHE](third-party-licenses/unicode-ident-1.0.27/LICENSE-APACHE), [LICENSE-MIT](third-party-licenses/unicode-ident-1.0.27/LICENSE-MIT), [LICENSE-UNICODE](third-party-licenses/unicode-ident-1.0.27/LICENSE-UNICODE) |
 | `windows-link` | `0.2.1` | `MIT OR Apache-2.0` | [license-apache-2.0](third-party-licenses/windows-link-0.2.1/license-apache-2.0), [license-mit](third-party-licenses/windows-link-0.2.1/license-mit) |

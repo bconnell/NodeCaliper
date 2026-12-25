@@ -259,6 +259,8 @@ class NativePackageArchiveTests(unittest.TestCase):
             "C:/outside",
             "folder\\child",
             "folder//child",
+            "folder/./child",
+            "./folder/child",
             "folder/item:stream",
         ):
             with self.subTest(path=unsafe), self.assertRaises(PackageError):
