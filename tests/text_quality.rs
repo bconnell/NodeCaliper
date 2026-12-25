@@ -44,7 +44,7 @@ fn public_copy_reports_real_maturity_and_limits() {
     assert!(
         SECURITY.contains("NodeCaliper does not pin the model file between preflight and launch")
     );
-    assert!(SECURITY.contains("would narrow the timing window but would not close it"));
+    assert!(SECURITY.contains("narrows the timing window but does not close it"));
     assert!(SECURITY.contains("does not claim race-free model pinning"));
     assert!(ARCHITECTURE.contains("not identical to actual runtime memory use"));
     assert!(ARCHITECTURE.contains("PR_SET_NO_NEW_PRIVS"));

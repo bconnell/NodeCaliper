@@ -76,3 +76,20 @@ The current crates.io dependency metadata for [`ctrlc` 3.5.2](https://crates.io/
 ## Notice bundle file-reference check — 2026-11-07
 
 On `main` candidate `4a87079e2103aa77be1a1fcefa2c62d05d4de8bf`, `Cargo.lock` blob `5842a89d369c6c5a2da158b6ff3d9ca72fb81c76` contained 24 package records: the NodeCaliper package and 23 registry dependencies. `THIRD-PARTY-NOTICES.md` contained 41 unique local links under `third-party-licenses/`; all 41 resolved to tracked files, with no missing reference or unreferenced tracked license file. This was a read-only text and path check. It does not establish target-specific binary contents, license compatibility, legal clearance or distribution approval.
+
+
+## Locked dependency security refresh — 2026-12-25
+
+A read-only OSV batch query on all 23 exact registry package versions
+identified RUSTSEC-2026-0649, RUSTSEC-2026-0650 and RUSTSEC-2026-0659 in
+the previous `serde_json 1.0.154` lock. The parser used JSON from a
+user-selected runtime, so the affected untrusted-input boundary was
+prioritized. The corrected lock selects `serde_json 1.0.157`, the minimum
+version fixed for all three advisories. A second exact-version OSV query
+returned 23 results, zero vulnerability records and zero pagination tokens.
+This is a dated advisory lookup, not a guarantee against future or undisclosed
+issues. Direct `serde` usage for rejecting duplicate measurement fields
+reuses the same dependency family; no new registry package is added. The package gate also reported that the previously locked serde, serde_core and serde_derive 1.0.229 releases had been yanked. The candidate updates these three together to non-yanked 1.0.230; the crate license files were compared byte-for-byte with the prior bundled texts.
+The Apache and MIT license texts in the verified 1.0.157 crate archive are
+byte-identical to the previous bundled texts; the notice links now identify
+the current version. Legal and distribution-specific review remains open.

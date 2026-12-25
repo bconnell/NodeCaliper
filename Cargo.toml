@@ -12,7 +12,8 @@ categories = ["command-line-utilities", "hardware-support"]
 
 [dependencies]
 ctrlc = "3.5.2"
-serde_json = "1.0.154"
+serde_json = "1.0.157"
+serde = "1.0.230"
 
 [target.'cfg(unix)'.dependencies]
 libc = "0.2.174"

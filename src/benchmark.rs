@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: MPL-2.0
 
+use serde::de::{self, Deserialize, Deserializer, MapAccess, Visitor};
 use serde_json::{Map, Value};
+use std::fmt;
 
 pub const MAX_RUNTIME_OUTPUT_BYTES: usize = 1_048_576;
 
@@ -190,6 +192,14 @@ fn parse_case(
     {
         return Err("runtime output has mismatched benchmark dimensions");
     }
+    // Some older retained results omit this field. If the runtime reports it,
+    // conflicting thread provenance is invalid; otherwise the request remains
+    // a requested setting, not measured actual thread use.
+    if let Some(threads) = object.get("n_threads") {
+        if threads.as_u64() != Some(request.threads) {
+            return Err("runtime output has mismatched thread provenance");
+        }
+    }
     let gpu_layers = object
         .get("n_gpu_layers")
         .and_then(Value::as_i64)
@@ -267,26 +277,49 @@ fn parse_case(
     })
 }
 
+// serde_json::Value alone silently accepts duplicate object keys. The runtime
+// measurement row is an evidence contract, so ambiguous fields fail closed.
+struct UniqueMeasurementRow(Map<String, Value>);
+
+impl<'de> Deserialize<'de> for UniqueMeasurementRow {
+    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        struct RowVisitor;
+        impl<'de> Visitor<'de> for RowVisitor {
+            type Value = UniqueMeasurementRow;
+            fn expecting(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+                formatter.write_str("a benchmark row with unique field names")
+            }
+            fn visit_map<M: MapAccess<'de>>(self, mut fields: M) -> Result<Self::Value, M::Error> {
+                let mut values = Map::new();
+                while let Some((key, value)) = fields.next_entry::<String, Value>()? {
+                    if values.insert(key, value).is_some() {
+                        return Err(de::Error::custom("duplicate benchmark row field"));
+                    }
+                }
+                Ok(UniqueMeasurementRow(values))
+            }
+        }
+        deserializer.deserialize_map(RowVisitor)
+    }
+}
+
 pub fn parse_llama_bench_json(bytes: &[u8], request: &Request) -> Result<Metrics, &'static str> {
     if bytes.len() > MAX_RUNTIME_OUTPUT_BYTES {
         return Err("runtime output exceeded the supported bound");
     }
-    let value: Value =
-        serde_json::from_slice(bytes).map_err(|_| "runtime output is invalid JSON")?;
-    let rows = value
-        .as_array()
-        .filter(|rows| rows.len() == 2)
-        .ok_or("runtime output must contain exactly two benchmark rows")?;
+    let rows: Vec<UniqueMeasurementRow> =
+        serde_json::from_slice(bytes).map_err(|_| "runtime output is invalid or ambiguous JSON")?;
+    if rows.len() != 2 {
+        return Err("runtime output must contain exactly two benchmark rows");
+    }
 
     let mut build_commit: Option<String> = None;
     let mut build_number: Option<u64> = None;
     let mut prompt = None;
     let mut generation = None;
 
-    for row in rows {
-        let object = row
-            .as_object()
-            .ok_or("runtime output contains an invalid benchmark row")?;
+    for row in &rows {
+        let object = &row.0;
         let commit = object
             .get("build_commit")
             .and_then(Value::as_str)
@@ -395,6 +428,26 @@ mod tests {
         assert!(!debug.contains("PRIVATE_RUNTIME_PATH"));
         assert!(!debug.contains("PRIVATE_CPU_STRING"));
         assert!(!debug.contains("PRIVATE_GPU_STRING"));
+    }
+
+    #[test]
+    fn rejects_duplicate_json_measurement_keys_instead_of_last_value_wins() {
+        let document = valid_document().replacen(
+            r#""build_number":123"#,
+            r#""build_number":999,"build_number":123"#,
+            1,
+        );
+        assert!(parse_llama_bench_json(document.as_bytes(), &request()).is_err());
+    }
+
+    #[test]
+    fn rejects_reported_threads_that_conflict_with_requested_threads() {
+        let document =
+            valid_document().replace(r#""n_gpu_layers":0"#, r#""n_threads":2,"n_gpu_layers":0"#);
+        assert!(parse_llama_bench_json(document.as_bytes(), &request()).is_err());
+        let document =
+            valid_document().replace(r#""n_gpu_layers":0"#, r#""n_threads":1,"n_gpu_layers":0"#);
+        assert!(parse_llama_bench_json(document.as_bytes(), &request()).is_ok());
     }
 
     #[test]

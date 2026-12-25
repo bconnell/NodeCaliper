@@ -14,7 +14,7 @@ function toast(message) {
 }
 async function request(action, data) {
   const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), action === 'model-validate' ? 90000 : 30000);
+  const timer = setTimeout(() => controller.abort(), action === 'model-validate' ? 90000 : action === 'model-summary' ? 45000 : 30000);
   try {
     const result = await fetch('/api/' + action, {
       method: 'POST',
@@ -66,9 +66,45 @@ function deviceList(inventory) {
     container.append(card);
   }
 }
+function clearHardware() {
+  put('cpu-count', '—');
+  put('ram-free', 'Unavailable');
+  put('ram-total', 'No current physical RAM reading');
+  put('gpu-count', '—');
+  put('gpu-status', 'Inventory unavailable');
+  put('platform', '—');
+  put('architecture', 'No current OS reading');
+  deviceList({status: 'unavailable', source: 'not observed', adapters: []});
+}
+function clearEstimate(tag, title, description, style = 'muted') {
+  put('estimate-tag', tag);
+  byId('estimate-tag').className = 'pill ' + style;
+  put('estimate-status', title);
+  put('estimate-description', description);
+  put('memory-required', 'Required: —');
+  put('memory-available', 'Available: —');
+  byId('memory-bar').style.width = '0%';
+  byId('memory-bar').className = 'meter-fill';
+}
+function clearModel(tag, title, description, style = 'muted') {
+  put('model-tag', tag);
+  byId('model-tag').className = 'pill ' + style;
+  put('model-status', title);
+  put('model-description', description);
+  put('model-output', 'No current model findings.');
+}
+function clearProbe(message, detail) {
+  put('probe-time', '—');
+  put('probe-iterations', '—');
+  put('probe-checksum', '—');
+  put('probe-visual-value', message);
+  put('probe-visual-detail', detail);
+}
 async function refresh() {
   const button = byId('refresh');
   busy(button, true, 'Reading hardware…', '↻   Refresh hardware');
+  clearHardware();
+  put('updated', 'Reading current hardware…');
   try {
     const data = await request('inspect', {});
     put('cpu-count', data.logical_processors == null ? 'Unavailable' : num(data.logical_processors));
@@ -84,6 +120,7 @@ async function refresh() {
     put('updated', 'Refreshed at ' + new Date().toLocaleTimeString());
     return true;
   } catch (error) {
+    clearHardware();
     put('connection', 'ENGINE ERROR'); byId('connection').className = 'chip chip-error';
     put('updated', 'Hardware reading failed: ' + error.message);
     toast(error.message);
@@ -106,12 +143,16 @@ async function estimate(event) {
     overhead = validNumber('overhead');
     reserve = validNumber('reserve');
     if (!Number.isFinite(gib) || gib <= 0 || !Number.isInteger(overhead) || !Number.isInteger(reserve)) throw new Error('Invalid model or memory parameters');
-  } catch (error) { toast(error.message); return; }
+  } catch (error) { clearEstimate('ERROR', 'Invalid assessment input', error.message, 'negative'); toast(error.message); return; }
   const modelBytes = Math.round(gib * 1024 ** 3);
   if (!Number.isSafeInteger(modelBytes) || modelBytes < 1) {
+    clearEstimate('ERROR', 'Invalid model size', 'Model size is outside supported range', 'negative');
     toast('Model size is outside supported range'); return;
   }
   busy(button, true, 'Assessing…', 'Run assessment →');
+  const inputs = ['model-gib', 'overhead', 'reserve'].map(byId);
+  for (const input of inputs) input.disabled = true;
+  clearEstimate('WORKING', 'Assessment in progress', 'Reading current available physical memory.');
   try {
     const result = await request('evaluate', {model_bytes: modelBytes, overhead_mib: overhead, reserve_mib: reserve});
     const available = result.available_bytes;
@@ -140,12 +181,12 @@ async function estimate(event) {
     byId('memory-bar').style.width = share + '%';
     byId('memory-bar').className = 'meter-fill ' + (!unknown && !feasible ? 'over' : '');
   } catch (error) {
-    put('estimate-tag', 'ERROR');
-    byId('estimate-tag').className = 'pill negative';
-    put('estimate-status', 'Assessment failed');
-    put('estimate-description', error.message);
+    clearEstimate('ERROR', 'Assessment failed', error.message, 'negative');
     toast(error.message);
-  } finally { busy(button, false, 'Assessing…', 'Run assessment →'); }
+  } finally {
+    for (const input of inputs) input.disabled = false;
+    busy(button, false, 'Assessing…', 'Run assessment →');
+  }
 }
 async function probe(event) {
   event.preventDefault();
@@ -154,13 +195,10 @@ async function probe(event) {
   try {
     iterations = validNumber('iterations');
     if (!Number.isInteger(iterations)) throw new Error('Iterations must be a whole number');
-  } catch (error) { toast(error.message); return; }
+  } catch (error) { clearProbe('Invalid input', error.message); toast(error.message); return; }
+  byId('iterations').disabled = true;
   busy(button, true, 'Running…', 'Run CPU probe →');
-  put('probe-visual-value', 'Measuring…');
-  put('probe-visual-detail', 'Waiting for the selected native CPU diagnostic to finish.');
-  put('probe-time', '—');
-  put('probe-iterations', '—');
-  put('probe-checksum', '—');
+  clearProbe('Measuring…', 'Waiting for the selected native CPU diagnostic to finish.');
   try {
     const data = await request('cpu-probe', {iterations: iterations});
     if (data.inference_benchmark !== false || data.iterations !== iterations ||
@@ -189,14 +227,14 @@ async function probe(event) {
     put('probe-visual-value', 'Measurement failed');
     put('probe-visual-detail', error.message);
     toast(error.message);
-  } finally { busy(button, false, 'Running…', 'Run CPU probe →'); }
+  } finally { byId('iterations').disabled = false; busy(button, false, 'Running…', 'Run CPU probe →'); }
 }
 async function inspectModel(event) {
   event.preventDefault();
   const path = byId('model-path').value.trim();
   if (!path || path.length > 1024) {
-    put('model-status', 'A valid local path is required');
-    put('model-description', 'Enter an absolute path to a GGUF file that already exists on this computer.');
+    clearModel('ERROR', 'A valid local path is required',
+      'Enter an absolute path to a GGUF file that already exists on this computer.', 'negative');
     return;
   }
   const action = event.submitter?.dataset.modelAction || 'model-header';
@@ -206,10 +244,8 @@ async function inspectModel(event) {
   }
   const buttons = document.querySelectorAll('#model-form button');
   for (const button of buttons) button.disabled = true;
-  put('model-status', 'Inspecting selected model…');
-  put('model-description', 'Reading only the requested GGUF information on this computer.');
-  put('model-tag', 'WORKING');
-  byId('model-tag').className = 'pill muted';
+  byId('model-path').disabled = true;
+  clearModel('WORKING', 'Inspecting selected model…', 'Reading only the requested GGUF information on this computer.');
   try {
     const result = await request(action, {path});
     const lines = [];
@@ -254,6 +290,7 @@ async function inspectModel(event) {
     toast(error.message);
   } finally {
     for (const button of buttons) button.disabled = false;
+    byId('model-path').disabled = false;
   }
 }
 
@@ -261,6 +298,13 @@ byId('refresh').addEventListener('click', refresh);
 byId('estimate-form').addEventListener('submit', estimate);
 byId('probe-form').addEventListener('submit', probe);
 byId('model-form').addEventListener('submit', inspectModel);
+for (const id of ['model-gib', 'overhead', 'reserve']) {
+  byId(id).addEventListener('input', () => clearEstimate('NOT RUN', 'Assessment pending',
+    'Inputs changed. Run the estimator for these values.'));
+}
+byId('model-path').addEventListener('input', () => clearModel('NOT RUN', 'No model inspected',
+  'The selected path changed. Inspect this file to see its findings.'));
+byId('iterations').addEventListener('input', () => clearProbe('Not measured', 'Run the CPU probe for the changed iteration count.'));
 const navLinks = Array.from(document.querySelectorAll('.nav-item'));
 function setActiveNavigation(active) {
   for (const link of navLinks) {

@@ -321,7 +321,7 @@ pub fn benchmark(value: &ResultReport, inventory: &Inventory, json: bool) {
         value.prompt_tokens, value.generation_tokens, value.repetitions
     );
     println!(
-        "Threads: {}; requested GPU layers: {}",
+        "Requested threads: {}; requested GPU layers: {}",
         value.threads, value.requested_gpu_layers
     );
     print_gpu_inventory(inventory);

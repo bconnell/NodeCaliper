@@ -10,6 +10,8 @@ import tempfile
 from pathlib import Path
 import subprocess
 import threading
+import time
+import sys
 import unittest
 from unittest.mock import patch
 from urllib.error import HTTPError
@@ -61,16 +63,33 @@ class ValidationTests(unittest.TestCase):
 
     def test_child_errors_never_expose_paths(self):
         failed = subprocess.CompletedProcess([], 2, b"", b"C:\\private\\credentials")
-        with patch.object(gui.subprocess, "run", return_value=failed):
+        with patch.object(gui, "_regular_binary", return_value=True), patch.object(gui, "_run_bounded", return_value=failed):
             with self.assertRaises(RuntimeError) as error:
                 gui.run_command(Path("unused"), "inspect", {})
             self.assertNotIn("private", str(error.exception))
 
     def test_schema_mismatch_is_rejected(self):
         bad = subprocess.CompletedProcess([], 0, b'{"schema_version":1,"kind":"other"}', b"")
-        with patch.object(gui.subprocess, "run", return_value=bad):
+        with patch.object(gui, "_regular_binary", return_value=True), patch.object(gui, "_run_bounded", return_value=bad):
             with self.assertRaises(RuntimeError):
                 gui.run_command(Path("unused"), "inspect", {})
+
+    def test_bounded_capture_refuses_both_streams_and_reaps_child(self):
+        for stream in ("stdout", "stderr"):
+            with self.subTest(stream=stream):
+                with self.assertRaisesRegex(RuntimeError, "output exceeds"):
+                    gui._run_bounded([sys.executable, "-c",
+                                     "import sys; sys." + stream + ".buffer.write(b'x' * 32768); sys." + stream + ".flush()"],
+                                     5, limit=1024)
+
+    def test_bounded_capture_reports_timeout_without_retaining_unbounded_output(self):
+        with self.assertRaisesRegex(RuntimeError, "bounded execution time"):
+            gui._run_bounded([sys.executable, "-c", "import time; time.sleep(10)"], 0.2, limit=1024)
+
+    def test_capture_preserves_small_stdout_and_exit_code(self):
+        result = gui._run_bounded([sys.executable, "-c", "import sys; print('ok'); sys.exit(3)"], 5, limit=1024)
+        self.assertEqual(result.stdout.strip(), b"ok")
+        self.assertEqual(result.returncode, 3)
 
 
 class HttpTests(unittest.TestCase):
@@ -143,6 +162,86 @@ class HttpTests(unittest.TestCase):
             status, _, _ = self.request("/api/inspect", {"padding": "X" * (gui.MAX_BODY_BYTES + 1)})
             self.assertEqual(status, 413)
             runner.assert_not_called()
+
+    def raw_post(self, raw, extra_headers=""):
+        host = "127.0.0.1:{}".format(self.server.server_port)
+        headers = ("POST /api/cpu-probe HTTP/1.0\r\nHost: " + host +
+                   "\r\nOrigin: " + self.server.origin + "\r\nX-NodeCaliper-Token: " + self.server.token +
+                   "\r\nContent-Type: application/json\r\nContent-Length: " + str(len(raw)) +
+                   "\r\n" + extra_headers + "\r\n")
+        with socket.create_connection(("127.0.0.1", self.server.server_port), timeout=3) as sock:
+            sock.sendall(headers.encode("ascii") + raw)
+            return sock.recv(1024)
+
+    def test_duplicate_json_and_ambiguous_length_never_execute(self):
+        report = {"schema_version": 1, "kind": "cpu_integer_probe"}
+        with patch.object(gui, "run_command", return_value=report) as runner:
+            self.assertIn(b"400", self.raw_post(b'{"iterations":1,"iterations":2}'))
+            body = b'{"iterations":1}'
+            self.assertIn(b"400", self.raw_post(body, "Content-Length: {}\r\n".format(len(body))))
+            runner.assert_not_called()
+
+    def test_slow_incomplete_connections_are_bounded_and_recovered(self):
+        local = gui.LocalServer(Path("synthetic"), max_connections=2, read_deadline=0.35)
+        worker = threading.Thread(target=local.serve_forever, kwargs={"poll_interval": 0.02}, daemon=True)
+        worker.start()
+        sockets = []
+        try:
+            for _ in range(2):
+                sock = socket.create_connection(("127.0.0.1", local.server_port), timeout=2)
+                sockets.append(sock)
+                sock.sendall(b"GET / HTTP/1.0\r\n")
+            end = time.monotonic() + 2
+            while local.active_connections < 2 and time.monotonic() < end:
+                time.sleep(0.01)
+            self.assertEqual(local.active_connections, 2)
+            with socket.create_connection(("127.0.0.1", local.server_port), timeout=2) as extra:
+                extra.settimeout(1)
+                # Saturated listener closes the excess connection, never creates another worker.
+                try:
+                    self.assertEqual(extra.recv(1), b"")
+                except ConnectionResetError:
+                    pass
+            end = time.monotonic() + 2
+            while local.active_connections and time.monotonic() < end:
+                time.sleep(0.02)
+            self.assertEqual(local.active_connections, 0)
+            req = Request(local.origin + "/app.js", headers={"Host": "127.0.0.1:{}".format(local.server_port)})
+            with urlopen(req, timeout=2) as response:
+                self.assertEqual(response.status, 200)
+        finally:
+            for sock in sockets:
+                sock.close()
+            local.shutdown()
+            local.server_close()
+            worker.join(timeout=3)
+
+    def test_changed_selected_binary_never_executes(self):
+        with tempfile.TemporaryDirectory(prefix="nodecaliper-binary-identity-test-") as folder:
+            executable = Path(folder) / ("fixture.exe" if os.name == "nt" else "fixture")
+            executable.write_bytes(b"before")
+            if os.name != "nt":
+                executable.chmod(0o700)
+            identity = gui.binary_fingerprint(executable)
+            server = gui.LocalServer(executable, expected_binary_identity=identity)
+            worker = threading.Thread(target=server.serve_forever, kwargs={"poll_interval": 0.02}, daemon=True)
+            worker.start()
+            try:
+                executable.write_bytes(b"after!")
+                request = Request(server.origin + "/api/inspect", data=b"{}", method="POST",
+                                  headers={"Host": "127.0.0.1:{}".format(server.server_port),
+                                           "Origin": server.origin, "X-NodeCaliper-Token": server.token,
+                                           "Content-Type": "application/json"})
+                with patch.object(gui, "run_command") as runner:
+                    with self.assertRaises(HTTPError) as caught:
+                        urlopen(request, timeout=3)
+                    self.assertEqual(caught.exception.code, 503)
+                    self.assertTrue(server.execution_disabled)
+                    runner.assert_not_called()
+            finally:
+                server.shutdown()
+                server.server_close()
+                worker.join(timeout=3)
 
     def test_get_cannot_run_commands(self):
         status, _, _ = self.request("/api/cpu-probe")
@@ -218,7 +317,7 @@ class HttpTests(unittest.TestCase):
         run.assert_called_once_with(self.server.binary, "inspect", {})
 
     def test_invalid_model_input_never_starts_binary(self):
-        with patch.object(gui.subprocess, "run") as runner:
+        with patch.object(gui, "_run_bounded") as runner:
             status, _, _ = self.request("/api/evaluate", {"model_bytes": -1})
             self.assertEqual(status, 400)
             status, _, _ = self.request("/api/model-validate", {"path": "../bad.gguf"})
@@ -258,7 +357,7 @@ class NativeCliTests(unittest.TestCase):
         if not binary:
             self.skipTest("Native release gate supplies binary path")
         path = gui.resolve_binary(binary)
-        server = gui.LocalServer(path)
+        server = gui.LocalServer(path, expected_binary_identity=gui.binary_fingerprint(path))
         worker = threading.Thread(target=server.serve_forever,
                                   kwargs={"poll_interval": 0.05}, daemon=True)
         worker.start()
@@ -334,7 +433,7 @@ class NativeCliTests(unittest.TestCase):
             with self.assertRaises(RuntimeError):
                 gui.run_command(executable, "model-validate", {"path": str(corrupted)})
 
-            server = gui.LocalServer(executable)
+            server = gui.LocalServer(executable, expected_binary_identity=gui.binary_fingerprint(executable))
             worker = threading.Thread(target=server.serve_forever,
                                       kwargs={"poll_interval": 0.05}, daemon=True)
             worker.start()

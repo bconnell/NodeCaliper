@@ -27,7 +27,7 @@ pub fn capture() -> Snapshot {
 }
 
 #[cfg(target_os = "linux")]
-fn platform_memory() -> Option<Memory> {
+pub(crate) fn platform_memory() -> Option<Memory> {
     use std::io::Read;
 
     const MAX_MEMINFO_BYTES: u64 = 16 * 1024;
@@ -177,7 +177,7 @@ fn system_commit_headroom() -> Option<u64> {
 }
 
 #[cfg(windows)]
-fn platform_memory() -> Option<Memory> {
+pub(crate) fn platform_memory() -> Option<Memory> {
     // SAFETY: MemoryStatus has only integer fields; a zeroed value is valid.
     let mut status: MemoryStatus = unsafe { std::mem::zeroed() };
     status.length = std::mem::size_of::<MemoryStatus>() as u32;
@@ -197,7 +197,7 @@ fn platform_memory() -> Option<Memory> {
 }
 
 #[cfg(not(any(target_os = "linux", windows)))]
-fn platform_memory() -> Option<Memory> {
+pub(crate) fn platform_memory() -> Option<Memory> {
     None
 }
 
