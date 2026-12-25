@@ -299,7 +299,7 @@ class LocalServer(ThreadingHTTPServer):
             self.shutdown_request(request)
             return
         try:
-            request.settimeout(SOCKET_IDLE_TIMEOUT_SECONDS)
+            request.settimeout(min(SOCKET_IDLE_TIMEOUT_SECONDS, self._read_deadline))
             super().process_request(request, client_address)
         except BaseException:
             self._release(request)
@@ -404,12 +404,27 @@ class RequestHandler(BaseHTTPRequestHandler):
             content = content.replace(b"__LOCAL_TOKEN__", self.server.token.encode("ascii"))
         self._send(200, content, mime)
 
+    def _deny_post(self, message: str) -> None:
+        # Drain only a small, unambiguous declared body before rejecting.
+        # Closing a socket with unread incoming data may discard a response on
+        # Windows. Never interpret the rejected body or extend its read budget.
+        lengths = self.headers.get_all("Content-Length", [])
+        if (not self.headers.get_all("Transfer-Encoding") and len(lengths) == 1
+                and len(lengths[0]) <= 8 and lengths[0].isascii() and lengths[0].isdigit()
+                and int(lengths[0]) <= MAX_BODY_BYTES):
+            try:
+                self.rfile.read(int(lengths[0]))
+            except OSError:
+                return
+        self.server.request_read_complete(self.connection)
+        self._json(403, {"error": message})
+
     def do_POST(self) -> None:
         if not self._host_valid() or self.headers.get_all("Origin") != [self.server.origin]:
-            self._json(403, {"error": "Request not from the local GUI"})
+            self._deny_post("Request not from the local GUI")
             return
         if self.headers.get_all("X-NodeCaliper-Token") != [self.server.token]:
-            self._json(403, {"error": "Invalid session token"})
+            self._deny_post("Invalid session token")
             return
         if len(self.headers.get_all("Content-Type", [])) != 1 or self.headers.get("Content-Type", "").split(";", 1)[0].strip() != "application/json":
             self._json(415, {"error": "Expected application/json"})

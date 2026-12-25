@@ -1507,15 +1507,8 @@ mod tests {
         drop(file);
 
         let mut selected = request();
-        #[cfg(windows)]
-        {
-            selected.runtime = std::env::current_exe()
-                .expect("test executable should be available as a runtime fixture");
-        }
-        #[cfg(not(windows))]
-        {
-            selected.runtime = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("Cargo.toml");
-        }
+        selected.runtime = std::env::current_exe()
+            .expect("test executable should be available as a runtime fixture");
         selected.model = path;
         let model_bytes = header.len() as u64;
         let required = model_bytes + (MEMORY_OVERHEAD_MIB + MEMORY_RESERVE_MIB) * 1_048_576;
