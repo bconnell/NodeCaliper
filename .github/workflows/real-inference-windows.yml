@@ -1,0 +1,79 @@
+name: NodeCaliper real Windows inference (one-shot)
+on:
+  pull_request:
+    branches: ['audit/2026-12-25-integrity']
+    types: [labeled]
+permissions:
+  contents: read
+jobs:
+  windows-real:
+    if: github.repository == 'bconnell/NodeCaliper' && github.event.label.name == 'validate-real-inference-once' && github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.ref == 'validation/real-inference-windows-20261226' && github.event.pull_request.base.sha == '977d29b0caa127558a5be638fe889e570061a983'
+    runs-on: windows-2022
+    timeout-minutes: 12
+    env:
+      CARGO_BUILD_JOBS: '1'
+      RUSTUP_TOOLCHAIN: '1.96.0'
+    steps:
+      - name: Check out exact reviewed product source
+        uses: actions/checkout@3d3c42e5aac5ba805da76410c181273ba90b1
+        with:
+          ref: 977d29b0caa127558a5be638fe889e570061a983
+          persist-credentials: false
+      - name: Verify exact source and build
+        shell: pwsh
+        run: |
+          $ErrorActionPreference='Stop'
+          $PSNativeCommandUseErrorActionPreference=$true
+          if ((git rev-parse HEAD) -cne '977d29b0caa127558a5be638fe889e570061a983' -or (git rev-parse 'HEAD^{tree}') -cne '4f354256fafd4c6556a2ab35ceadef1ba32a6b05') { throw 'Product identity differs.' }
+          rustup toolchain install 1.96.0 --profile minimal
+          rustc --version
+          cargo build --release --locked --jobs 1
+      - name: Pinned CPU runtime and actual model benchmark
+        shell: pwsh
+        run: |
+          $ErrorActionPreference='Stop'
+          $PSNativeCommandUseErrorActionPreference=$true
+          $work=Join-Path $env:RUNNER_TEMP ('nc-real-'+[guid]::NewGuid().ToString('N'))
+          $null=New-Item -ItemType Directory -Path $work
+          try {
+            $runtimeZip=Join-Path $work 'runtime.zip'
+            $model=Join-Path $work 'model.gguf'
+            curl.exe --fail --location --proto '=https' --proto-redir '=https' --connect-timeout 15 --max-time 180 --retry 1 --silent --show-error 'https://github.com/ggml-org/llama.cpp/releases/download/b13725/llama-b13725-bin-win-cpu-x64.zip' -o $runtimeZip
+            if ((Get-FileHash -LiteralPath $runtimeZip -Algorithm SHA256).Hash -ine 'a7a18f8c795bfb5f80893c278eef71556d50c1b29a63efbdbcc8f43a2d9b5088') { throw 'Runtime release integrity mismatch.' }
+            curl.exe --fail --location --proto '=https' --proto-redir '=https' --connect-timeout 15 --max-time 180 --retry 1 --silent --show-error 'https://registry.ollama.ai/v2/library/qwen2.5-coder/blobs/sha256:20693aeb02c63304e263a72453b6ab89e1c700a87c6948cac523ac1e6f7cade0' -o $model
+            if ((Get-Item -LiteralPath $model).Length -ne 397808000 -or (Get-FileHash -LiteralPath $model -Algorithm SHA256).Hash -ine '20693aeb02c63304e263a72453b6ab89e1c700a87c6948cac523ac1e6f7cade0'){throw 'Model identity mismatch.'}
+            $runtimeRoot=Join-Path $work 'runtime'
+            Expand-Archive -LiteralPath $runtimeZip -DestinationPath $runtimeRoot
+            $runtime=Join-Path $runtimeRoot 'llama-bench.exe'
+            $exe=Join-Path $PWD 'target\release\nodecaliper.exe'
+            if(-not (Test-Path -LiteralPath $runtime -PathType Leaf) -or -not (Test-Path -LiteralPath $exe -PathType Leaf)){throw 'Exact executable unavailable.'}
+            Write-Host ('NodeCaliper executable SHA256: '+(Get-FileHash -LiteralPath $exe -Algorithm SHA256).Hash)
+            Write-Host ('Runtime executable SHA256: '+(Get-FileHash -LiteralPath $runtime -Algorithm SHA256).Hash)
+            Write-Host 'Verified official b13725 CPU archive and Qwen2.5-Coder 0.5B payload.'
+            $structure= & $exe model-validate --file $model --json
+            $sd=$structure|ConvertFrom-Json -AsHashtable
+            if($sd.structure_validated -ne $true -or $sd.tensor_payloads_read -ne $false){throw 'Model structure contract failed.'}
+            Write-Host $structure
+            $estimate= & $exe evaluate --model-file $model --json
+            $ed=$estimate|ConvertFrom-Json -AsHashtable
+            if($ed.required_bytes -ne 2008420736 -or $ed.inference_verified -ne $false){throw 'Memory estimate contract failed.'}
+            Write-Host $estimate
+            foreach($threads in @(1,2)){
+              $raw= & $exe benchmark --runtime $runtime --model-file $model --threads "$threads" --gpu-layers 0 --prompt-tokens 32 --generation-tokens 8 --repetitions 2 --timeout-seconds 90 --json
+              $j=$raw|ConvertFrom-Json -AsHashtable
+              if($j.kind -ne 'controlled_local_inference_benchmark' -or $j.request.threads -ne $threads -or $j.runtime_build.number -ne 13725 -or $j.runtime_build.commit -ne '3bc92c891' -or $j.model_bytes -ne 397808000 -or $j.process_memory.peak_working_set_bytes -le 0){throw 'Real-run identity or working-set evidence mismatch.'}
+              foreach($pair in @(@{m=$j.measurements.prompt_processing;n=32},@{m=$j.measurements.token_generation;n=8})){
+                $m=$pair.m; $ns=@($m.sample_nanoseconds)
+                if($ns.Count -ne 2 -or @($m.sample_tokens_per_second).Count -ne 2){throw 'Missing actual repeat measurements.'}
+                $rates=@(($pair.n*1e9/[double]$ns[0]),($pair.n*1e9/[double]$ns[1]))
+                $avg=($rates[0]+$rates[1])/2
+                $sd=[math]::Sqrt([math]::Pow($rates[0]-$avg,2)+[math]::Pow($rates[1]-$avg,2))
+                if([math]::Abs($avg-$m.average_tokens_per_second) -gt 0.0000011 -or [math]::Abs($sd-$m.standard_deviation_tokens_per_second) -gt 0.0000011){throw 'Independent rate calculation mismatch.'}
+              }
+              Write-Host $raw
+              Write-Host "PASS actual CPU inference and independently recomputed timing: threads=$threads"
+            }
+            Write-Host 'PASS selected real Windows-hosted runtime/model pair; no GPU, physical laptop, full calibration, or release claim.'
+          } finally {
+            Remove-Item -LiteralPath $work -Recurse -Force
+          }
