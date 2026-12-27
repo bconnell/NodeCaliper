@@ -14,16 +14,15 @@ jobs:
       CARGO_BUILD_JOBS: '1'
       RUSTUP_TOOLCHAIN: '1.96.0'
     steps:
-      - name: Check out exact reviewed product source
-        uses: actions/checkout@3d3c42e5aac5ba805da76410c181273ba90b1
-        with:
-          ref: 977d29b0caa127558a5be638fe889e570061a983
-          persist-credentials: false
       - name: Verify exact source and build
         shell: pwsh
         run: |
           $ErrorActionPreference='Stop'
           $PSNativeCommandUseErrorActionPreference=$true
+          git init --quiet
+          git remote add origin https://github.com/bconnell/NodeCaliper.git
+          git -c credential.helper= fetch --no-tags --depth=1 origin 977d29b0caa127558a5be638fe889e570061a983
+          git -c core.hooksPath=NUL checkout --detach FETCH_HEAD
           if ((git rev-parse HEAD) -cne '977d29b0caa127558a5be638fe889e570061a983' -or (git rev-parse 'HEAD^{tree}') -cne '4f354256fafd4c6556a2ab35ceadef1ba32a6b05') { throw 'Product identity differs.' }
           rustup toolchain install 1.96.0 --profile minimal
           rustc --version
